@@ -9,17 +9,6 @@ Arduboy2 a;
 ArduboyTones snd(a.audio.enabled);
 
 // ---------- dibujos: cada fila es un numero binario, 1 = pixel encendido ----------
-const uint16_t PROGMEM shipImg[] = {    // nave: ala en delta, cabina y toberas
-  0b00110000000000,
-  0b00111100000000,
-  0b00101111000000,
-  0b11111101111000,
-  0b10111111001111,
-  0b11111101111000,
-  0b00101111000000,
-  0b00111100000000,
-  0b00110000000000 };
-
 const uint16_t PROGMEM eyeImg2[] = {   // el ojo parpadea
   0b000111000,
   0b011111110,
@@ -616,36 +605,55 @@ void stageClear() {
   }
 }
 
-// nave ladeada: un ala se ve de perfil y la otra muestra su superficie y el aleron
-const uint16_t PROGMEM shipBankImg[] = {
-  0b00000000000000,
-  0b00000000000000,
-  0b00011100000000,
-  0b11111111111000,
-  0b10111111001111,
-  0b11000000011000,
-  0b01111111110000,
-  0b00100001110000,
-  0b00111111000000,
-  0b00110000000000,
-  0b00100000000000 };
+// nave: el fuselaje no cambia; al subir se ve el ala de abajo y al bajar la de arriba
+const uint16_t PROGMEM shipImg[] = {
+  0b0000000000000000,
+  0b0110000000000000,
+  0b0111000000000000,
+  0b0011110111100000,
+  0b1111111111001100,
+  0b1111111111111111,
+  0b1111111111100000,
+  0b0001111110000000,
+  0b0001111000000000,
+  0b0001100000000000,
+  0b0000000000000000 };
+const uint16_t PROGMEM shipUpImg[] = {
+  0b0000000000000000,
+  0b0000000000000000,
+  0b0110000000000000,
+  0b0011110111100000,
+  0b1111111111001100,
+  0b1111111111111111,
+  0b1111111111100000,
+  0b0001111111100000,
+  0b0011000110000000,
+  0b0011111110000000,
+  0b0011110000000000 };
+const uint16_t PROGMEM shipDownImg[] = {
+  0b0011110000000000,
+  0b0011111110000000,
+  0b0011000110000000,
+  0b0011110111100000,
+  0b1111111111001100,
+  0b1111111111111111,
+  0b1111111111100000,
+  0b0001110000000000,
+  0b0000000000000000,
+  0b0000000000000000,
+  0b0000000000000000 };
 
 void drawShip(int16_t x, int16_t y) {
-  int8_t dir = tilt < 0 ? -1 : 1;       // -1 sube, 1 baja
-  if (abs(tilt) < 3) drawImg(x - 2, y, shipImg, 14, 9);
-  else {
-    for (uint8_t r = 0; r < 11; r++) {
-      uint16_t bits = pgm_read_word(shipBankImg + (dir < 0 ? r : 10 - r));
-      for (uint8_t col = 0; col < 14; col++)
-        if (bits & (1 << (13 - col))) a.drawPixel(x - 2 + col, y - 1 + r + (col > 8 ? dir : 0));   // la nariz apunta
-    }
-    for (uint8_t i = 0; i < 4; i++)     // estela en la punta del ala
-      a.drawPixel(x - 4 - i * 3 - (a.frameCount % 3), y + 4 - dir * (5 - i / 2));
+  const uint16_t *pose = tilt <= -3 ? shipUpImg : tilt >= 3 ? shipDownImg : shipImg;
+  for (uint8_t r = 0; r < 11; r++) {
+    uint16_t bits = pgm_read_word(pose + r);
+    for (uint8_t col = 0; col < 16; col++)
+      if (bits & (0x8000 >> col)) a.drawPixel(x - 3 + col, y - 1 + r);
   }
   uint8_t f = a.frameCount % 3;         // llama del propulsor
-  a.drawFastHLine(x - 5 - f, y + 3, 2 + f);
-  a.drawFastHLine(x - 5 - f, y + 5, 2 + f);
-  a.drawFastHLine(x - 6 + f, y + 4, 4);
+  a.drawFastHLine(x - 6 - f, y + 3, 2 + f);
+  a.drawFastHLine(x - 6 - f, y + 5, 2 + f);
+  a.drawFastHLine(x - 7 + f, y + 4, 4);
 }
 
 // fondo en capas: planeta con anillo lejano y siluetas punteadas
