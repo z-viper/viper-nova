@@ -1,5 +1,5 @@
 // Viper Nova: juego de naves para Arduboy, por z-viper. Licencia MIT.
-// Flechas: mover. A: disparar (mantener). B: cohete (atraviesa).
+// Flechas: mover. A: disparar (mantener). B: bomba.
 // Izquierda + derecha: pausa. En el titulo, ARRIBA activa o silencia el sonido.
 #include <Arduboy2.h>
 #include <ArduboyTones.h>
@@ -9,15 +9,55 @@ Arduboy2 a;
 ArduboyTones snd(a.audio.enabled);
 
 // ---------- dibujos: cada fila es un numero binario, 1 = pixel encendido ----------
-const uint16_t PROGMEM shipImg[] = {
-  0b001100000000,
-  0b001111000000,
-  0b100111111000,
-  0b111111001110,
-  0b111111001111,
-  0b100111111100,
-  0b001111000000,
-  0b001100000000 };
+const uint16_t PROGMEM shipImg[] = {    // nave: ala en delta, cabina y toberas
+  0b00110000000000,
+  0b00111100000000,
+  0b00101111000000,
+  0b11111101111000,
+  0b10111111001111,
+  0b11111101111000,
+  0b00101111000000,
+  0b00111100000000,
+  0b00110000000000 };
+
+const uint16_t PROGMEM eyeImg2[] = {   // el ojo parpadea
+  0b000111000,
+  0b011111110,
+  0b111111111,
+  0b110000001,
+  0b111111111,
+  0b011111110,
+  0b000111000 };
+
+const uint16_t PROGMEM mothImg2[] = {  // alas plegadas
+  0b000000000,
+  0b000110000,
+  0b011111100,
+  0b001111111,
+  0b111111010,
+  0b001111111,
+  0b011111100,
+  0b000110000,
+  0b000000000 };
+
+const uint16_t PROGMEM rockImg2[] = {  // la roca gira
+  0b000111000,
+  0b011111100,
+  0b111011110,
+  0b111111111,
+  0b101111101,
+  0b111101111,
+  0b011111110,
+  0b000111100 };
+
+const uint16_t PROGMEM jellyImg2[] = {
+  0b000111000,
+  0b001111100,
+  0b011111110,
+  0b110111011,
+  0b111111111,
+  0b010101010,
+  0b010101010 };
 
 const uint16_t PROGMEM eyeImg[] = {   // ojo errante
   0b000111000,
@@ -58,7 +98,7 @@ const uint16_t PROGMEM overSong[]  = { 392,180, 311,180, 262,180, 196,450, TONES
 const uint16_t PROGMEM winSong[]   = { 523,100, 659,100, 784,100, 659,100, 880,100, 1047,400, TONES_END };
 
 // ---------- estado ----------
-const uint8_t MAXS = 9, MAXF = 6, MAXE = 8;
+const uint8_t MAXS = 16, MAXF = 6, MAXE = 8, MAXX = 7;
 const uint8_t FIELD_H = 55;            // abajo va la barra de estado
 const uint8_t LEVELS = 8;
 const int EE = EEPROM_STORAGE_SPACE_START + 100;
@@ -94,7 +134,8 @@ const Level PROGMEM levels[LEVELS] = {
   { 4, 25, 32, 18, 3, 70 },   // 7 TUNEL
   { 0, 31, 22, 22, 5, 90 } }; // 8 NUCLEO
 
-struct Shot  { int16_t x, y; int8_t vy; uint8_t dmg; bool on; };
+struct Shot  { int16_t x, y; int8_t vy; uint8_t dmg, kind; bool on; };   // 0 bala, 1 laser, 2 misil
+struct Fx    { int16_t x, y; uint16_t points; uint8_t t; };               // explosion y puntos flotantes
 struct Foe   { int16_t x; int8_t y0; uint8_t type, t, hp; bool on; };
 struct EShot { int16_t x, y; int8_t vx, vy; bool on; };
 struct Star  { uint8_t x, y; };
@@ -102,17 +143,18 @@ struct Star  { uint8_t x, y; };
 Shot ps[MAXS];
 Foe fo[MAXF];
 EShot es[MAXE];
+Fx fx[MAXX];
 Star stars[14];
 
-enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN };
+enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN, CLEAR };
 State st = TITLE;
 
 Level cur;                              // datos del nivel actual
 int16_t px, py, bx, by, itemX, itemY;
 int8_t lives, rockets, bdir;
-uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, bstep, timer, itemType, triple;
+uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, bstep, timer, itemType, weapon, power, bombT, clearT;
 bool shield, bossOn, itemOn;
-uint16_t score, hi, scroll_;
+uint16_t score, hi, scroll_, shown, bonus;
 
 // ---------- utilidades ----------
 void drawImg(int16_t x, int16_t y, const uint16_t *rows, uint8_t w, uint8_t h) {
@@ -167,6 +209,8 @@ void startLevel() {
   memset(ps, 0, sizeof(ps));
   memset(fo, 0, sizeof(fo));
   memset(es, 0, sizeof(es));
+  memset(fx, 0, sizeof(fx));
+  bombT = 0;
   px = 4; py = 22;
   kills = 0; bossOn = false; itemOn = false;
   inv = 45; fireCd = 6; spawnCd = 20;
@@ -175,7 +219,7 @@ void startLevel() {
 }
 
 void newGame(uint8_t from) {
-  level = from; lives = 3; rockets = 3; score = 0; drops = 0; triple = 0; shield = false;
+  level = from; lives = 3; rockets = 3; score = 0; shown = 0; drops = 0; weapon = 0; power = 1; shield = false;
   startLevel();
 }
 
@@ -183,15 +227,42 @@ void hurt() {
   if (inv) return;
   inv = 60;
   if (shield) { shield = false; snd.tone(220, 120); return; }
-  triple = 0;
+  if (power > 1) power--;
   snd.tone(130, 250);
   if (--lives <= 0) { saveHi(); timer = 30; st = OVER; snd.tones(overSong); }
 }
 
-void addShot(int8_t vy, uint8_t dmg) {
+void addShot(int8_t dy, int8_t vy, uint8_t dmg, uint8_t kind) {
   for (uint8_t i = 0; i < MAXS; i++) if (!ps[i].on) {
-    ps[i] = { (int16_t)(px + 12), (int16_t)(py + (dmg > 1 ? 3 : 4)), vy, dmg, true };
+    ps[i] = { (int16_t)(px + 12), (int16_t)(py + dy), vy, dmg, kind, true };
     return;
+  }
+}
+
+void addFx(int16_t x, int16_t y, uint16_t points) {
+  uint8_t pick = 0;
+  for (uint8_t i = 0; i < MAXX; i++) { if (!fx[i].t) { pick = i; break; } if (fx[i].t < fx[pick].t) pick = i; }
+  fx[pick] = { x, y, points, 22 };
+}
+
+// armas: 0 V (abanico), 1 L (laser que atraviesa), 2 H (misiles que persiguen). Nivel 1 a 3.
+void fireWeapon() {
+  if (weapon == 0) {
+    fireCd = 6;
+    addShot(4, 0, 1, 0);
+    if (power > 1) { addShot(2, -1, 1, 0); addShot(6, 1, 1, 0); }
+    if (power > 2) { addShot(1, -2, 1, 0); addShot(7, 2, 1, 0); }
+    beep(880, 12);
+  } else if (weapon == 1) {
+    fireCd = 10 - power;
+    addShot(3, 0, power, 1);
+    beep(1320, 25);
+  } else {
+    fireCd = 7;
+    addShot(4, 0, 1, 0);
+    static uint8_t turn;
+    if (++turn & 1) for (uint8_t i = 0; i < power; i++) addShot(i == 1 ? 8 : 0, i == 1 ? 2 : (i == 2 ? 0 : -2), 2, 2);
+    beep(660, 18);
   }
 }
 
@@ -214,22 +285,44 @@ int16_t foeY(const Foe &f) {
 
 void damageFoe(Foe &f, uint8_t dmg) {
   if (f.hp > dmg) { f.hp -= dmg; beep(300, 20); return; }
-  f.on = false; score += 5 * level;
+  f.on = false;
+  uint16_t points = (5 + 5 * f.type) * level;
+  score += points;
+  addFx(f.x + 4, foeY(f) + 3, points);
   if (kills < cur.kills) kills++;
   snd.tone(180, 30, 110, 50);
-  if (++drops >= 6 && !itemOn) {
+  if (++drops >= 4 && !itemOn) {
     drops = 0; itemOn = true; itemX = f.x; itemY = constrain(foeY(f), 12, 30);
-    itemType = random(4);
+    itemType = random(6);
   }
 }
 
 void bossDown() {
   bossOn = false; score += 100 * level;
+  addFx(bx + 11, by + 11, 100 * level);
+  addFx(bx + 2, by + 4, 0);
+  addFx(bx + 18, by + 18, 0);
   memset(es, 0, sizeof(es));
-  rockets = min(rockets + 2, 5);
+  memset(ps, 0, sizeof(ps));
+  bonus = 50 * level + 20 * lives + 30 * rockets;
+  score += bonus;
+  rockets = min(rockets + 1, 5);
   lives = min(lives + 1, 5);
-  if (level == LEVELS) { saveHi(); timer = 30; st = WIN; snd.tones(winSong); }
-  else { level++; startLevel(); }
+  clearT = 120; st = CLEAR;
+  snd.tones(winSong);
+}
+
+void damageBoss(uint8_t dmg) {
+  if (bhp > dmg) { bhp -= dmg; return; }
+  bossDown();
+}
+
+void dropBomb() {
+  rockets--; bombT = 24;
+  memset(es, 0, sizeof(es));
+  snd.tone(90, 120, 60, 250);
+  for (uint8_t i = 0; i < MAXF; i++) if (fo[i].on) damageFoe(fo[i], 5);
+  if (bossOn) damageBoss(10);
 }
 
 void updateItem() {
@@ -240,9 +333,13 @@ void updateItem() {
   itemOn = false;
   snd.tone(660, 60, 990, 90);
   if (itemType == 0) shield = true;
-  else if (itemType == 1) triple = 250;
-  else if (itemType == 2) rockets = min(rockets + 2, 5);
+  else if (itemType <= 3) {               // V, L, H: la misma arma sube de nivel
+    if (weapon == itemType - 1) power = min(power + 1, 3);
+    else weapon = itemType - 1;
+  }
+  else if (itemType == 4) rockets = min(rockets + 1, 5);
   else lives = min(lives + 1, 5);
+  score += 10; addFx(px + 6, py, 10);
 }
 
 // jefes: 0 ojo, 1 cristal, 2 colmena, 3 pulpo, 4 muralla, 5 nucleo (combina ataques)
@@ -320,7 +417,16 @@ void drawBoss() {
       a.drawLine(bx + o, by, bx + 21 - o, by + 21);
       a.drawLine(bx + 21 - o, by, bx + o, by + 21);
   }
-  a.drawFastHLine(84, 0, (uint16_t)bhp * 42 / bmax);     // vida del jefe
+  for (uint8_t i = 0; i < 3; i++) {       // satelites que orbitan
+    uint8_t p = a.frameCount + i * 21;
+    int8_t ox = (int8_t)tri(p, 32) - 16, oy = (int8_t)tri(p + 16, 32) - 16;
+    a.fillRect(cx + ox - 1, cy + oy - 1, 3, 3);
+    a.drawPixel(cx + ox, cy + oy, BLACK);
+  }
+  if (bhp < bmax / 2)                     // danado: echa chispas
+    for (uint8_t i = 0; i < 4; i++) a.drawPixel(bx + random(22), by + random(22));
+  a.drawRect(82, 0, 46, 4);
+  a.fillRect(84, 1, (uint16_t)bhp * 42 / bmax, 2);        // vida del jefe
 }
 
 void play() {
@@ -335,15 +441,11 @@ void play() {
   if (a.pressed(DOWN_BUTTON)  && py < FIELD_H - 8) py += 2;
 
   if (fireCd) fireCd--;
-  if (a.pressed(A_BUTTON) && !fireCd) {
-    fireCd = 6;
-    addShot(0, 1);
-    if (triple) { addShot(-1, 1); addShot(1, 1); }
-    beep(880, 12);
-  }
-  if (a.justPressed(B_BUTTON) && rockets > 0) { rockets--; addShot(0, 6); snd.tone(200, 40, 400, 60); }
+  if (a.pressed(A_BUTTON) && !fireCd) fireWeapon();
+  if (a.justPressed(B_BUTTON) && rockets > 0 && !bombT) dropBomb();
+  if (st != PLAY) return;
+  if (bombT) bombT--;
   if (inv) inv--;
-  if (triple && a.everyXFrames(2)) triple--;
 
   // aparicion de enemigos y del jefe
   if (!bossOn && kills >= cur.kills) {
@@ -361,20 +463,26 @@ void play() {
   // disparos propios
   for (uint8_t i = 0; i < MAXS; i++) if (ps[i].on) {
     Shot &s = ps[i];
-    bool rocket = s.dmg > 1;
-    s.x += rocket ? 3 : 5;
+    s.x += s.kind == 1 ? 7 : s.kind == 2 ? 3 : 5;
+    if (s.kind == 2 && a.everyXFrames(3)) {          // el misil busca un objetivo
+      int16_t ty = s.y;
+      if (bossOn) ty = by + 11;
+      for (uint8_t j = 0; j < MAXF; j++) if (fo[j].on && fo[j].x > s.x) { ty = foeY(fo[j]) + 3; break; }
+      s.vy = constrain(ty - s.y, -2, 2);
+    }
     s.y += s.vy;
     if (s.x > 128 || s.y < 0 || s.y >= FIELD_H) { s.on = false; continue; }
+    uint8_t len = s.kind == 1 ? 6 + 4 * power : 4;
     for (uint8_t j = 0; j < MAXF && s.on; j++)
-      if (fo[j].on && hit(s.x, s.y, 5, 3, fo[j].x, foeY(fo[j]), 9, 8)) {
+      if (fo[j].on && hit(s.x, s.y, len, 3, fo[j].x, foeY(fo[j]), 9, 8)) {
         damageFoe(fo[j], s.dmg);
-        if (!rocket) s.on = false;
+        if (s.kind != 1) s.on = false;
       }
-    if (s.on && bossOn && hit(s.x, s.y, 4, 2, bx, by, 22, 22)) {
+    if (s.on && bossOn && hit(s.x, s.y, len, 3, bx, by, 22, 22)) {
       s.on = false;
       beep(240, 15);
-      if (bhp > s.dmg) bhp -= s.dmg;
-      else { bossDown(); return; }
+      damageBoss(s.dmg);
+      if (st != PLAY) return;
     }
   }
 
@@ -415,41 +523,129 @@ void drawStars(bool move) {
   }
 }
 
+void drawFx() {
+  for (uint8_t i = 0; i < MAXX; i++) if (fx[i].t) {
+    Fx &e = fx[i];
+    uint8_t age = 22 - e.t;
+    if (age < 9) {                        // chispas en ocho direcciones
+      uint8_t r = 2 + age, d = r * 2 / 3;
+      a.drawPixel(e.x + r, e.y); a.drawPixel(e.x - r, e.y); a.drawPixel(e.x, e.y + r); a.drawPixel(e.x, e.y - r);
+      a.drawPixel(e.x + d, e.y + d); a.drawPixel(e.x - d, e.y + d); a.drawPixel(e.x + d, e.y - d); a.drawPixel(e.x - d, e.y - d);
+      if (age < 4) a.fillCircle(e.x, e.y, 5 - age);
+      else a.drawCircle(e.x, e.y, age);
+      a.drawPixel(e.x + age, e.y - r / 2); a.drawPixel(e.x - r / 2, e.y + age);
+    }
+    if (e.points) { a.setCursor(e.x - 8, e.y - 4 - age / 2); a.print(e.points); }
+    e.t--;
+  }
+}
+
+void drawHud() {
+  if (shown < score) shown += (score - shown + 7) / 8;
+  a.fillRect(0, FIELD_H, 128, 9, BLACK);
+  a.drawFastHLine(0, FIELD_H, 128);
+  a.setCursor(0, 57);   a.print(shown);
+  a.setCursor(40, 57);  a.print(F("V")); a.print(lives);
+  a.setCursor(60, 57);  a.print(F("B")); a.print(rockets);
+  a.setCursor(82, 57);  a.print((char)pgm_read_byte(PSTR("VLH") + weapon)); a.print(power);
+  a.setCursor(110, 57); a.print(F("N")); a.print(level);
+}
+
+// nivel superado: la nave sale disparada y se cuenta el bono
+void stageClear() {
+  uint8_t age = 120 - clearT;
+  for (uint8_t i = 0; i < 14; i++) {
+    stars[i].x = (stars[i].x + 126 - age / 16) % 128;
+    a.drawFastHLine(stars[i].x, stars[i].y, 1 + age / 12);
+  }
+  if (age > 40 && px < 140) px += 1 + (age - 40) / 10;
+  if (px < 128) { drawShip(px, py); a.drawFastHLine(px - 16 - (age & 3), py + 4, 10); }
+  drawFx();
+  if (age > 24) {
+    a.setCursor(40, 6); a.print(F("NIVEL ")); a.print(level);
+    a.setTextSize(2); a.setCursor(16, 18); a.print(F("SUPERADO")); a.setTextSize(1);
+    a.setCursor(34, 40); a.print(F("BONO ")); a.print((uint16_t)min((long)bonus, (long)(age - 24) * bonus / 50));
+  }
+  drawHud();
+  if (!--clearT) {
+    if (level == LEVELS) { saveHi(); timer = 30; st = WIN; }
+    else { level++; startLevel(); }
+  }
+}
+
+void drawShip(int16_t x, int16_t y) {
+  drawImg(x - 2, y, shipImg, 14, 9);
+  uint8_t f = a.frameCount % 3;         // llama del propulsor
+  a.drawFastHLine(x - 5 - f, y + 1, 2 + f);
+  a.drawFastHLine(x - 5 - f, y + 7, 2 + f);
+  a.drawFastHLine(x - 6 + f, y + 4, 4);
+}
+
+// fondo en capas: planeta con anillo lejano y siluetas punteadas
+void drawBackdrop() {
+  int16_t x = 150 - (int16_t)((scroll_ / 8) % 210);
+  uint8_t y = 16 + (level & 1) * 12;
+  a.drawCircle(x, y, 9);
+  a.drawLine(x - 15, y + 5, x + 15, y - 5);
+  for (int8_t dy = -6; dy <= 6; dy += 3) a.drawPixel(x + 4, y + dy);
+  if (!(cur.terrain == 2 || cur.terrain == 4))
+    for (uint8_t i = 0; i < 128; i += 3) {
+      uint8_t h = 3 + tri((i + scroll_ / 4) / 2, 8) + tri(i + scroll_ / 4, 4);
+      a.drawPixel(i, FIELD_H - h);
+      if (!(i % 9)) a.drawPixel(i + 1, FIELD_H - h / 2);
+    }
+}
+
 void drawGame() {
   drawStars(st == PLAY);
+  drawBackdrop();
   if (cur.terrain) for (uint8_t x = 0; x < 128; x++) {
     uint8_t low = floorH(x), high = ceilH(x);
     if (low) a.drawFastVLine(x, FIELD_H - low, low);
     if (high) a.drawFastVLine(x, 0, high);
   }
-  if (!inv || (inv & 4)) drawImg(px, py, shipImg, 12, 8);
-  if (shield) a.drawCircle(px + 6, py + 4, 8);
+  if (!inv || (inv & 4)) drawShip(px, py);
+  if (shield) {                           // escudo: puntos que giran y pulso
+    static const int8_t ring[16][2] PROGMEM = { {10,0},{9,4},{7,7},{4,9},{0,10},{-4,9},{-7,7},{-9,4},{-10,0},{-9,-4},{-7,-7},{-4,-9},{0,-10},{4,-9},{7,-7},{9,-4} };
+    for (uint8_t i = 0; i < 16; i++) if ((i + a.frameCount / 2) % 4 < 2)
+      a.drawPixel(px + 6 + (int8_t)pgm_read_byte(&ring[i][0]), py + 4 + (int8_t)pgm_read_byte(&ring[i][1]));
+    a.drawCircle(px + 6, py + 4, 7 + ((a.frameCount / 8) & 1));
+  }
   for (uint8_t i = 0; i < MAXS; i++) if (ps[i].on) {
-    if (ps[i].dmg > 1) { a.fillRect(ps[i].x, ps[i].y, 5, 3); a.drawPixel(ps[i].x - 2, ps[i].y + 1); }
-    else a.drawFastHLine(ps[i].x, ps[i].y, 3);
+    Shot &s = ps[i];
+    if (s.kind == 1) {                    // laser
+      a.fillRect(s.x, s.y, 6 + 4 * power, power > 2 ? 3 : 2);
+      a.drawPixel(s.x + 7 + 4 * power, s.y + (a.frameCount & 1));
+    } else if (s.kind == 2) {             // misil con estela
+      a.fillRect(s.x, s.y, 3, 2);
+      a.drawPixel(s.x - 2 - (a.frameCount & 1), s.y - s.vy);
+    } else a.drawFastHLine(s.x, s.y, 3);
   }
   for (uint8_t i = 0; i < MAXF; i++) if (fo[i].on) {
     Foe &f = fo[i];
-    if (f.type == 0)      drawImg(f.x, foeY(f), eyeImg, 9, 7);
-    else if (f.type == 1) drawImg(f.x, foeY(f), mothImg, 9, 9);
-    else if (f.type == 2) drawImg(f.x, foeY(f), rockImg, 9, 8);
-    else if (f.type == 3) drawImg(f.x, foeY(f), dartImg, 9, 5);
-    else                  drawImg(f.x, foeY(f), jellyImg, 9, 7);
+    int16_t y = foeY(f);
+    bool alt = f.t & 8;
+    if (f.type == 0)      drawImg(f.x, y, (f.t % 64) > 56 ? eyeImg2 : eyeImg, 9, 7);
+    else if (f.type == 1) drawImg(f.x, y, (f.t & 4) ? mothImg2 : mothImg, 9, 9);
+    else if (f.type == 2) drawImg(f.x, y, alt ? rockImg2 : rockImg, 9, 8);
+    else if (f.type == 3) { drawImg(f.x, y, dartImg, 9, 5); a.drawFastHLine(f.x + 10, y + 2, 2 + (f.t & 3)); }
+    else                  drawImg(f.x, y, alt ? jellyImg2 : jellyImg, 9, 7);
   }
   for (uint8_t i = 0; i < MAXE; i++) if (es[i].on) a.fillRect(es[i].x, es[i].y, 2, 2);
   if (bossOn) drawBoss();
   if (itemOn) {
-    const char letters[] = "ETCV";        // Escudo, Triple, Cohetes, Vida
+    const char letters[] = "EVLHB1";      // Escudo, armas V L H, Bomba, vida
     a.fillRect(itemX, itemY, 9, 11, BLACK);
     a.drawRoundRect(itemX, itemY, 9, 11, 2);
     a.drawChar(itemX + 2, itemY + 2, letters[itemType], WHITE, BLACK, 1);
   }
-  a.fillRect(0, FIELD_H, 128, 9, BLACK);
-  a.drawFastHLine(0, FIELD_H, 128);
-  a.setCursor(0, 57);   a.print(score);
-  a.setCursor(56, 57);  a.print(F("V")); a.print(lives);
-  a.setCursor(80, 57);  a.print(F("C")); a.print(rockets);
-  a.setCursor(104, 57); a.print(F("N")); a.print(level);
+  drawFx();
+  if (bombT) {                            // onda de la bomba
+    uint8_t r = (24 - bombT) * 5;
+    a.drawCircle(px + 6, py + 4, r);
+    if (r > 8) a.drawCircle(px + 6, py + 4, r - 8);
+  }
+  drawHud();
 }
 
 void centered(int16_t y, const __FlashStringHelper *s) {
@@ -557,6 +753,7 @@ void loop() {
       centered(23, F("PAUSA"));
       if (a.justPressed(A_BUTTON)) st = PLAY;
       break;
+    case CLEAR: stageClear(); break;
     case OVER: endScreen(F("FIN")); break;
     case WIN:  endScreen(F("VICTORIA")); break;
   }

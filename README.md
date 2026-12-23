@@ -8,7 +8,9 @@ Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper*
 
 - Ocho niveles: Niebla, Cumbres, Enjambre, Caverna, Marea, Chatarra, Túnel y Núcleo, cada uno con un jefe al final.
 - Recuerda el nivel en que vas: con B en el inicio se retoma desde el comienzo de ese nivel.
-- Objetos: `E` escudo, `T` disparo triple, `C` cohetes, `V` vida.
+- Tres armas que suben de nivel: `V` abanico, `L` láser, `H` misiles que persiguen.
+- Objetos: `E` escudo, `B` bomba, `1` vida.
+- Animaciones de escudo, explosiones, puntos flotantes y nivel superado.
 - Música, efectos de sonido, pausa y récord guardado en la consola.
 
 ## Controles
@@ -17,7 +19,7 @@ Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper*
 |---|---|
 | Flechas | Mover la nave |
 | A (mantener) | Disparar |
-| B | Cohete, atraviesa enemigos |
+| B | Bomba |
 | Izquierda + derecha | Pausa (A para seguir) |
 | Arriba, en el inicio | Activar o quitar el sonido |
 
