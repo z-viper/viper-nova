@@ -37,3 +37,5 @@ Se agradecen ideas y errores en la pestaña **Issues**. Si te gusta, deja una es
 ## Licencia
 
 MIT. Puedes usarlo y modificarlo citando a z-viper.
+
+Ilustración de portada generada con IA (Kling AI). El juego, sus gráficos y su música son propios.

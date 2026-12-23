@@ -365,37 +365,39 @@ void centered(int16_t y, const __FlashStringHelper *s) {
   a.print(s);
 }
 
-// Firma z-viper: trazos propios (x1, y1, x2, y2), letra cursiva inclinada.
-const uint8_t PROGMEM signature[][4] = {
-  {0,4,9,4}, {9,4,0,14}, {0,14,9,14},                                        // z
-  {12,10,16,10},                                                             // -
-  {19,5,22,14}, {22,14,28,4},                                                // v
-  {31,7,30,14}, {32,3,32,4},                                                 // i
-  {37,6,34,19}, {37,6,43,6}, {43,6,44,9}, {44,9,41,13}, {41,13,36,13},       // p
-  {47,10,53,10}, {53,10,53,7}, {53,7,50,6}, {50,6,47,9}, {47,9,47,13},
-  {47,13,50,14}, {50,14,54,13},                                              // e
-  {58,6,57,14}, {58,9,61,6}, {61,6,64,7},                                    // r
-  {2,19,56,17} };                                                           // rubrica
+// Titulo: letras propias, firma z-viper y marca by Liz convertidas a pixeles.
+const uint16_t PROGMEM glV[] = { 0b1100000011, 0b1100000011, 0b1100000011, 0b1100000011, 0b1100000011, 0b1100000011, 0b1110000111, 0b0110000110, 0b0110000110, 0b0011001100, 0b0011001100, 0b0001111000, 0b0000110000 };
+const uint16_t PROGMEM glI[] = { 0b11, 0b11, 0b11, 0b00, 0b11, 0b11, 0b11, 0b11, 0b11, 0b11, 0b11, 0b11, 0b11 };
+const uint16_t PROGMEM glP[] = { 0b1111111100, 0b1111111110, 0b1100000111, 0b1100000011, 0b1100000011, 0b1100000111, 0b1111111110, 0b1111111100, 0b1100000000, 0b1100000000, 0b1100000000, 0b1100000000, 0b1100000000 };
+const uint16_t PROGMEM glE[] = { 0b0111111111, 0b1111111111, 0b1100000000, 0b1100000000, 0b1100000000, 0b0000000000, 0b1111111100, 0b1111111100, 0b1100000000, 0b1100000000, 0b1100000000, 0b1111111111, 0b0111111111 };
+const uint16_t PROGMEM glR[] = { 0b1111111100, 0b1111111110, 0b1100000111, 0b1100000011, 0b1100000111, 0b1111111110, 0b1111111100, 0b0000000000, 0b1100111000, 0b1100011100, 0b1100001110, 0b1100000111, 0b1100000011 };
+const uint16_t PROGMEM glN[] = { 0b1100000011, 0b1110000011, 0b1111000011, 0b1111000011, 0b1101100011, 0b1101100011, 0b1100110011, 0b1100011011, 0b1100011011, 0b1100001111, 0b1100001111, 0b1100000111, 0b1100000011 };
+const uint16_t PROGMEM glO[] = { 0b0011111100, 0b0111111110, 0b1110000111, 0b1100000011, 0b1100000011, 0b1100000011, 0b0000000000, 0b1100000011, 0b1100000011, 0b1100000011, 0b1110000111, 0b0111111110, 0b0011111100 };
+const uint16_t PROGMEM glA[] = { 0b0000110000, 0b0001111000, 0b0001111000, 0b0011001100, 0b0011001100, 0b0110000110, 0b0110000110, 0b1100000011, 0b1100000011, 0b0000000000, 0b1100000011, 0b1100000011, 0b1100000011 };
 
-void drawSignature(int16_t ox, int16_t oy) {
-  for (uint8_t i = 0; i < sizeof(signature) / 4; i++) {
-    uint8_t x1 = pgm_read_byte(&signature[i][0]), y1 = pgm_read_byte(&signature[i][1]);
-    uint8_t x2 = pgm_read_byte(&signature[i][2]), y2 = pgm_read_byte(&signature[i][3]);
-    int16_t sx1 = ox + x1 + (19 - y1) / 3, sx2 = ox + x2 + (19 - y2) / 3;    // inclinacion
-    a.drawLine(sx1, oy + y1, sx2, oy + y2, WHITE);
-    a.drawLine(sx1 + 1, oy + y1, sx2 + 1, oy + y2, WHITE);                   // trazo grueso
-  }
+const uint8_t PROGMEM zviperBmp[] = { 0x10,0x18,0x08,0x8C,0xCC,0x6C,0x6C,0x3C,0x1C,0x0C,0x04,0xC0,0xC0,0xC0,0x40,0x40,0x00,0x78,0xF0,0x00,0x00,0x00,0x80,0xC0,0x70,0x18,0x0C,0x80,0xF0,0x3A,0x03,0x00,0xC0,0xF8,0x30,0x18,0x08,0x08,0x08,0xF8,0x70,0x00,0xC0,0xF0,0x90,0xD8,0xD8,0x78,0x30,0x00,0x00,0x00,0xF8,0x78,0x18,0x18,0x08,0x08,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x06,0x07,0x05,0x04,0x04,0x04,0x84,0x84,0x86,0x82,0x80,0x80,0xC0,0xC0,0xC0,0xC0,0xC0,0x43,0x46,0x46,0x43,0x61,0x60,0x60,0x60,0x60,0x63,0x27,0x24,0xE6,0x7E,0x2F,0x24,0x24,0x24,0x36,0x36,0x33,0x31,0x30,0x30,0x33,0x37,0x34,0x34,0x34,0x36,0x36,0x33,0x31,0x37,0x13,0x10,0x10,0x10,0x10,0x10,0x30,0x30,0x30,0xB0,0xB0,0xE0,0x00,0x00,0x00,0x03,0x03,0x03,0x01,0x01,0x01,0x01,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
+const uint8_t PROGMEM lizBmp[] = { 0x00,0xFE,0xFF,0x7F,0x00,0x00,0x00,0x80,0xF0,0xE0,0x80,0x80,0x80,0x80,0x00,0x8F,0xDF,0xEF,0x7C,0x7C,0x3E,0x27,0x07,0x83,0x80,0xC5,0xE7,0x7F,0x3F,0x1E,0x07,0x0F,0x0F,0x0E,0x0E,0x0E,0x06,0x07,0x03,0x03,0x01,0x00,0x00,0x00,0x00 };
+
+void drawName(int16_t y) {
+  drawImg(16, y, glV, 10, 13);
+  drawImg(27, y, glI, 2, 13);
+  drawImg(30, y, glP, 10, 13);
+  drawImg(41, y, glE, 10, 13);
+  drawImg(52, y, glR, 10, 13);
+  drawImg(68, y, glN, 10, 13);
+  drawImg(79, y, glO, 10, 13);
+  drawImg(90, y, glV, 10, 13);
+  drawImg(101, y, glA, 10, 13);
 }
 
 void title() {
   drawStars(true);
-  a.setTextSize(2);
-  centered(0, F("VIPER NOVA"));
-  a.setTextSize(1);
-  drawSignature(18, 15);
-  a.setCursor(88, 29); a.print(F("by Liz"));
-  centered(39, F("A: JUGAR"));
-  centered(48, a.audio.enabled() ? F("ARRIBA: SONIDO SI") : F("ARRIBA: SONIDO NO"));
+  drawName(0);
+  a.drawBitmap(58, 14, zviperBmp, 66, 18, WHITE);
+  a.setCursor(97, 36); a.print(F("by"));
+  a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
+  centered(43, F("A: JUGAR"));
+  centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);
   if (a.justPressed(UP_BUTTON)) {
     if (a.audio.enabled()) { snd.noTone(); a.audio.off(); }
