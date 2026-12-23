@@ -79,8 +79,17 @@ const uint16_t PROGMEM rockImg[] = {  // roca (aguanta 3 disparos)
   0b000111000 };
 
 // ---------- musica propia (frecuencia, milisegundos) ----------
-const uint16_t PROGMEM titleSong[] = {
-  294,120, 440,120, 370,120, 587,240, 0,60, 494,120, 587,120, 740,360, TONES_END };
+const uint16_t PROGMEM titleSong[] = {      // melodia de intro de z-viper by Liz (original)
+  // mientras se escribe la firma
+  330,150, 494,150, 440,150, 587,300, 0,75, 554,150, 440,75, 494,300,
+  370,150, 554,150, 494,150, 659,300, 0,75, 740,150, 659,75, 831,300,
+  // brillo: acordes en notas muy rapidas
+  554,40, 659,40, 831,40, 1109,40, 554,40, 659,40, 831,40, 1109,40, 554,40, 659,40, 831,40, 1109,40,
+  587,40, 740,40, 880,40, 1175,40, 587,40, 740,40, 880,40, 1175,40, 587,40, 740,40, 880,40, 1175,40,
+  0,100, 988,300, 0,100,
+  // remate con el barrido
+  880,110, 0,40, 880,110, 1109,110, 1319,450,
+TONES_END };
 const uint16_t PROGMEM levelSong[] = { 330,90, 415,90, 554,90, 659,200, TONES_END };
 const uint16_t PROGMEM bossSong[]  = { 147,150, 0,50, 147,150, 0,50, 156,150, 139,300, TONES_END };
 const uint16_t PROGMEM overSong[]  = { 392,180, 311,180, 262,180, 196,450, TONES_END };
