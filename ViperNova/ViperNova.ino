@@ -121,6 +121,14 @@ const uint16_t PROGMEM jellyImg[] = {  // medusa: sube y baja
   0b100100100,
   0b010010010 };
 
+const uint16_t PROGMEM heartImg[] = {  // corazon: una vida
+  0b0110110,
+  0b1111111,
+  0b1111111,
+  0b0111110,
+  0b0011100,
+  0b0001000 };
+
 // ---------- niveles ----------
 // terreno: 0 nada, 1 cerros, 2 estalactitas, 3 olas, 4 tunel
 // enemigos (suma): 1 ojo, 2 polilla, 4 roca, 8 dardo, 16 medusa
@@ -160,7 +168,7 @@ int8_t lives, rockets, bdir;
 uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bcd, bstep, timer, itemType, weapon, power, bombT, clearT;
 uint8_t special, beamT, freezeT, holdB, ledLevel = 1;
 uint16_t charge;
-bool shield, bossOn, itemOn;
+bool shield, bossOn, itemOn, heartDone;
 uint16_t score, hi, scroll_, shown, bonus, bhp, bmax;
 int8_t tilt;                             // inclinacion de la nave
 
@@ -221,7 +229,7 @@ void startLevel() {
   memset(fx, 0, sizeof(fx));
   bombT = 0; beamT = 0; freezeT = 0; holdB = 0;
   px = 4; py = 22;
-  kills = 0; bossOn = false; itemOn = false;
+  kills = 0; bossOn = false; itemOn = false; heartDone = false;
   inv = 45; fireCd = 6; spawnCd = 20;
   timer = 60; st = INTRO;
   snd.tones(levelSong);
@@ -363,6 +371,9 @@ void updateSpecial() {
 }
 
 void updateItem() {
+  if (!heartDone && !itemOn && kills >= cur.kills / 2) {   // un corazon seguro en cada nivel
+    heartDone = true; itemOn = true; itemType = 5; itemX = 127; itemY = random(10, 34);
+  }
   if (!itemOn) return;
   if (a.everyXFrames(2)) itemX--;
   if (itemX < -9) itemOn = false;
@@ -589,7 +600,7 @@ void drawHud() {
   a.fillRect(0, FIELD_H, 128, 9, BLACK);
   a.drawFastHLine(0, FIELD_H, 128);
   a.setCursor(0, 57);   a.print(shown);
-  a.setCursor(40, 57);  a.print(F("V")); a.print(lives);
+  drawImg(39, 57, heartImg, 7, 6); a.setCursor(48, 57); a.print(lives);
   a.setCursor(60, 57);  a.print((char)pgm_read_byte(PSTR("BRF") + special)); a.print(rockets);
   if (rockets < 5) a.drawFastHLine(60, 56, charge / 40);
   a.setCursor(82, 57);  a.print((char)pgm_read_byte(PSTR("VLH") + weapon)); a.print(power);
@@ -720,7 +731,8 @@ void drawGame() {
   if (itemOn) {
     a.fillRect(itemX, itemY, 9, 11, BLACK);
     a.drawRoundRect(itemX, itemY, 9, 11, 2);
-    a.drawChar(itemX + 2, itemY + 2, pgm_read_byte(PSTR("EVLHB1RF") + itemType), WHITE, BLACK, 1);   // escudo, armas, bomba, vida
+    if (itemType == 5) drawImg(itemX + 1, itemY + 3, heartImg, 7, 6);   // vida
+    else a.drawChar(itemX + 2, itemY + 2, pgm_read_byte(PSTR("EVLHB1RF") + itemType), WHITE, BLACK, 1);   // escudo, armas, bomba
   }
   if (beamT) {
     uint8_t w = 2 + (a.frameCount & 1) * 2 + (beamT > 8 ? 2 : 0);
