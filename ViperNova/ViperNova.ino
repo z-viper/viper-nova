@@ -139,8 +139,8 @@ EShot es[MAXE];
 Fx fx[MAXX];
 Star stars[14];
 
-enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN, CLEAR, LAUNCH };
-State st = TITLE;
+enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN, CLEAR, LAUNCH, SIGN };
+State st = SIGN;                        // al encender se escribe la firma
 
 Level cur;                              // datos del nivel actual
 int16_t px, py, bx, by, itemX, itemY;
@@ -851,6 +851,34 @@ void endScreen(const __FlashStringHelper *msg) {
   }
 }
 
+// firma a pantalla completa: puntos (x, y) de cada trazo; 255 levanta el lapiz
+const uint8_t PROGMEM signPts[] = {
+  1,11, 4,9, 7,8, 10,8, 13,7, 17,7, 20,7, 17,10, 13,13, 10,16, 7,19, 4,22, 2,26, 5,25, 7,25, 10,25, 13,25, 16,25, 20,24, 255,255, 23,17, 29,16, 255,255, 34,9, 35,12, 35,15, 36,18, 36,21, 37,23, 38,26, 41,23, 43,20, 46,16, 48,13, 50,10, 51,7, 255,255, 57,10, 56,13, 55,16, 55,19, 54,21, 55,24, 55,25, 56,25, 57,25, 58,25, 59,24, 60,23, 60,22, 255,255, 59,2, 58,4, 255,255, 66,10, 65,14, 63,20, 62,25, 61,30, 60,36, 58,40, 255,255, 65,14, 67,11, 70,9, 73,9, 76,9, 77,11, 78,15, 77,18, 75,22, 72,24, 70,25, 67,25, 63,24, 255,255, 83,19, 86,19, 89,18, 91,16, 93,14, 93,12, 93,10, 91,9, 89,10, 87,11, 85,13, 83,16, 83,19, 84,22, 85,24, 88,25, 91,25, 94,24, 97,21, 255,255, 104,8, 103,11, 103,14, 102,17, 101,20, 101,23, 100,26, 255,255, 102,16, 104,13, 106,11, 108,9, 110,9, 112,9, 114,10, 255,255, 3,41, 21,37, 40,34, 60,32, 81,31, 100,30, 119,31, 122,31, 123,33, 124,34, 123,36, 122,37, 120,37, 255,255, 111,43, 111,48, 110,49, 110,52, 109,53, 110,54, 113,54, 114,53, 115,53, 116,52, 117,50, 255,255, 117,47, 118,47, 118,48, 117,48, 117,47, 255,255, 119,51, 120,50, 122,50, 122,51, 120,53, 121,53, 122,54, 123,55, 123,56, 122,57, 118,61, 116,62, 112,62, 111,61, 110,60, 110,59, 112,57, 114,56, 255,255 };
+
+uint8_t signT;
+
+// z-viper by Liz escribiendose a pantalla completa
+void signScreen() {
+  const uint16_t total = sizeof(signPts) / 2;
+  if (signT < 255) signT++;
+  uint16_t n = min((uint16_t)(signT * 2), total);
+  uint8_t tx = 255, ty = 0;
+  for (uint16_t i = 1; i < n; i++) {
+    uint8_t x0 = pgm_read_byte(signPts + 2 * i - 2), y0 = pgm_read_byte(signPts + 2 * i - 1);
+    uint8_t x1 = pgm_read_byte(signPts + 2 * i), y1 = pgm_read_byte(signPts + 2 * i + 1);
+    if (x0 == 255 || x1 == 255) continue;
+    a.drawLine(x0, y0, x1, y1, WHITE);
+    if (x0 < 108) a.drawLine(x0 + 1, y0, x1 + 1, y1, WHITE);   // trazo grueso en z-viper
+    tx = x1; ty = y1;
+  }
+  if (n > total - 40) { a.setCursor(92, 52); a.print(F("by")); }
+  if (n < total && tx != 255) {           // destello en la punta del lapiz
+    a.fillCircle(tx, ty, 1);
+    for (uint8_t i = 0; i < 4; i++) a.drawPixel(tx + random(-4, 5), ty + random(-4, 5));
+  }
+  if (a.justPressed(A_BUTTON) || signT > total / 2 + 60) st = TITLE;
+}
+
 void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled((r * ledLevel + 2) / 3, (g * ledLevel + 2) / 3, (b * ledLevel + 2) / 3); }
 
 void rainbow(uint8_t step) {              // recorre los colores suavemente
@@ -877,7 +905,8 @@ void updateLed() {
 }
 
 void setup() {
-  a.begin();
+  a.beginDoFirst();                     // arranque sin el logo de Arduboy
+  a.waitNoButtons();
   a.initRandomSeed();
   a.setFrameRate(30);
   if (EEPROM.read(EE) == 'A') EEPROM.get(EE + 1, hi);
@@ -897,7 +926,7 @@ void loop() {
     a.sendLCDCommand(0xAF);                           // pantalla encendida
   }
   static bool memError;
-  if (st > LAUNCH) { memError = true; st = TITLE; }    // estado imposible: memoria danada
+  if (st > SIGN) { memError = true; st = TITLE; }    // estado imposible: memoria danada
   a.clear();
   if (memError) { a.setCursor(0, 49); a.print(F("ERR")); }
   switch (st) {
@@ -936,6 +965,7 @@ void loop() {
       break;
     case CLEAR: stageClear(); break;
     case LAUNCH: launchScreen(); break;
+    case SIGN: signScreen(); break;
     case OVER: endScreen(F("FIN")); break;
     case WIN:  endScreen(F("VICTORIA")); break;
   }
