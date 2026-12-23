@@ -156,11 +156,12 @@ State st = TITLE;
 Level cur;                              // datos del nivel actual
 int16_t px, py, bx, by, itemX, itemY;
 int8_t lives, rockets, bdir;
-uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, bstep, timer, itemType, weapon, power, bombT, clearT;
+uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bcd, bstep, timer, itemType, weapon, power, bombT, clearT;
 uint8_t special, beamT, freezeT, holdB, ledLevel = 1;
 uint16_t charge;
 bool shield, bossOn, itemOn;
-uint16_t score, hi, scroll_, shown, bonus;
+uint16_t score, hi, scroll_, shown, bonus, bhp, bmax;
+int8_t tilt;                             // inclinacion de la nave
 
 // ---------- utilidades ----------
 void drawImg(int16_t x, int16_t y, const uint16_t *rows, uint8_t w, uint8_t h) {
@@ -476,6 +477,8 @@ void play() {
   if (a.pressed(RIGHT_BUTTON) && px < 70) px += 2;
   if (a.pressed(UP_BUTTON)    && py > 0)  py -= 2;
   if (a.pressed(DOWN_BUTTON)  && py < FIELD_H - 8) py += 2;
+  int8_t aim = a.pressed(UP_BUTTON) ? -6 : a.pressed(DOWN_BUTTON) ? 6 : 0;
+  tilt += (aim > tilt) * 2 - (aim < tilt) * 2;          // entra y sale del giro de a poco
 
   if (fireCd) fireCd--;
   if (a.pressed(A_BUTTON) && !fireCd) fireWeapon();
@@ -487,7 +490,7 @@ void play() {
   // aparicion de enemigos y del jefe
   if (!bossOn && kills >= cur.kills) {
     bossOn = true; bx = 128; by = 12; bdir = 1; bcd = 40; bstep = 0;
-    bmax = bhp = cur.hp;
+    bmax = bhp = (uint16_t)cur.hp * 5 / 2;
     snd.tones(bossSong);
   }
   if (!bossOn && !freezeT && !spawnCd--) {
@@ -613,11 +616,35 @@ void stageClear() {
   }
 }
 
+// nave ladeada: un ala se ve de perfil y la otra muestra su superficie y el aleron
+const uint16_t PROGMEM shipBankImg[] = {
+  0b00000000000000,
+  0b00000000000000,
+  0b00011100000000,
+  0b11111111111000,
+  0b10111111001111,
+  0b11000000011000,
+  0b01111111110000,
+  0b00100001110000,
+  0b00111111000000,
+  0b00110000000000,
+  0b00100000000000 };
+
 void drawShip(int16_t x, int16_t y) {
-  drawImg(x - 2, y, shipImg, 14, 9);
+  int8_t dir = tilt < 0 ? -1 : 1;       // -1 sube, 1 baja
+  if (abs(tilt) < 3) drawImg(x - 2, y, shipImg, 14, 9);
+  else {
+    for (uint8_t r = 0; r < 11; r++) {
+      uint16_t bits = pgm_read_word(shipBankImg + (dir < 0 ? r : 10 - r));
+      for (uint8_t col = 0; col < 14; col++)
+        if (bits & (1 << (13 - col))) a.drawPixel(x - 2 + col, y - 1 + r + (col > 8 ? dir : 0));   // la nariz apunta
+    }
+    for (uint8_t i = 0; i < 4; i++)     // estela en la punta del ala
+      a.drawPixel(x - 4 - i * 3 - (a.frameCount % 3), y + 4 - dir * (5 - i / 2));
+  }
   uint8_t f = a.frameCount % 3;         // llama del propulsor
-  a.drawFastHLine(x - 5 - f, y + 1, 2 + f);
-  a.drawFastHLine(x - 5 - f, y + 7, 2 + f);
+  a.drawFastHLine(x - 5 - f, y + 3, 2 + f);
+  a.drawFastHLine(x - 5 - f, y + 5, 2 + f);
   a.drawFastHLine(x - 6 + f, y + 4, 4);
 }
 
@@ -728,18 +755,17 @@ void drawName(int16_t y, int16_t open) {
   drawImg(101 + open, y, glA, 10, 13);
 }
 
-// nave grande (al doble de tamano) con llama animada
+// nave en tres cuartos, con luz y sombra, y llama animada
+const uint8_t PROGMEM ship3dBmp[] = { 0x00,0x00,0x00,0x00,0x30,0xE8,0x50,0xA0,0x40,0x86,0x0A,0x12,0x76,0x82,0x04,0x54,0x08,0x10,0x50,0x20,0x40,0x40,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xC0,0x40,0x40,0x43,0x46,0x3D,0x4A,0xED,0xFA,0xF4,0xF0,0xF9,0xFB,0xFA,0xFA,0xFF,0xFD,0xFD,0xBF,0xBE,0xBF,0xBC,0xBC,0xBC,0xBC,0xBC,0xB8,0xAC,0xB2,0xA6,0xD6,0xD2,0xD3,0xD6,0x56,0x64,0x78,0x58,0x60,0x60,0x60,0xE0,0xC0,0xC0,0xC0,0x80,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x07,0x04,0x04,0x04,0x04,0x08,0x07,0x00,0x03,0x05,0x89,0x51,0xB5,0x69,0x75,0xBD,0xEB,0x55,0xAD,0x5D,0xB5,0xDD,0x6D,0x55,0x2D,0x35,0x1D,0x15,0x0D,0x0D,0x05,0x15,0x19,0x19,0x15,0x13,0x15,0x0A,0x0A,0x0E,0x06,0x06,0x06,0x06,0x02,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x06,0x06,0x06,0x06,0x07,0x06,0x05,0x06,0x06,0x07,0x03,0x01,0x01,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
+
 void drawBigShip(int16_t x, int16_t y) {
-  for (uint8_t r = 0; r < 9; r++) {
-    uint16_t bits = pgm_read_word(shipImg + r);
-    for (uint8_t col = 0; col < 14; col++)
-      if (bits & (1 << (13 - col))) a.fillRect(x + col * 2, y + r * 2, 2, 2);
-  }
+  a.drawBitmap(x, y, ship3dBmp, 54, 28, WHITE);
   uint8_t f = (a.frameCount % 4) * 2;
-  a.drawFastHLine(x - 4 - f, y + 3, 3 + f);
-  a.drawFastHLine(x - 4 - f, y + 14, 3 + f);
-  a.drawFastHLine(x - 9 + f / 2, y + 8, 8);
-  a.drawFastHLine(x - 9 + f / 2, y + 9, 8);
+  a.drawFastHLine(x - 6 - f, y + 15, 7 + f);
+  a.drawFastHLine(x - 9 + f / 2, y + 17, 11);
+  a.drawFastHLine(x - 5 - f, y + 19, 6 + f);
+  a.drawPixel(x + 33, y + 9 + (a.frameCount / 8 & 1));            // destello en la cabina
+  if (a.frameCount & 8) a.drawPixel(x + 9, y + 3);                // luz de la deriva
 }
 
 uint8_t launchT, launchFrom;
@@ -764,17 +790,17 @@ void launchScreen() {
     a.drawBitmap(58 + open, 14, zviperBmp, 66, 18, WHITE);
     a.drawBitmap(112 + open, 29 + t, lizBmp, 15, 20, WHITE);
   }
-  int16_t x = 14, y = 20;
-  if (t < 24) y = 20 + (int16_t)((22 - 20) * t) / 24;
+  int16_t x = 2, y = 13;
+  if (t < 24) y = 13 + t / 4;
   else if (t < 40) {                      // impulso: retrocede y vibra
-    x = 14 - (t - 24) / 2 + random(-1, 2); y = 22 + random(-1, 2);
-    a.drawCircle(x - 6, y + 9, (t * 2) % 12);
+    x = 2 - (t - 24) / 4 + random(-1, 2); y = 19 + random(-1, 2);
+    a.drawCircle(x + 2, y + 17, (t * 2) % 14);
   } else {                                // despegue
     uint8_t k = t - 40;
-    x = 6 + k * k / 2; y = 22;
+    x = -2 + k * k / 2; y = 19;
     for (uint8_t i = 0; i < 7; i++) {
       int16_t len = 20 + k * 5;
-      a.drawFastHLine(x - len - random(12), y + i * 3, len);
+      a.drawFastHLine(x - len - random(12), y + 3 + i * 4, len);
     }
     if (k < 10) a.drawCircle(20, 31, k * 9);
     if (k == 12 || k == 14) a.fillRect(0, 0, 128, 64);   // destello
@@ -786,7 +812,7 @@ void launchScreen() {
 void title() {
   drawStars(true);
   drawName(0, 0);
-  drawBigShip(14, 20 + tri(a.frameCount / 5, 3) - 1);
+  drawBigShip(2, 13 + tri(a.frameCount / 8, 1));
   a.drawBitmap(58, 14, zviperBmp, 66, 18, WHITE);
   a.setCursor(97, 36); a.print(F("by"));
   a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
@@ -817,7 +843,7 @@ void endScreen(const __FlashStringHelper *msg) {
   }
 }
 
-void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled(r * ledLevel, g * ledLevel, b * ledLevel); }
+void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled((r * ledLevel + 2) / 3, (g * ledLevel + 2) / 3, (b * ledLevel + 2) / 3); }
 
 void rainbow(uint8_t step) {              // recorre los colores suavemente
   uint8_t h = step % 48, k = h % 16;
