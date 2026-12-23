@@ -722,7 +722,18 @@ void setup() {
 void loop() {
   if (!a.nextFrame()) return;
   a.pollButtons();
+  // diagnostico: la luz verde parpadea mientras el programa esta vivo
+  if (a.everyXFrames(15)) a.digitalWriteRGB(GREEN_LED, (a.frameCount / 15) & 1 ? RGB_ON : RGB_OFF);
+  // si la pantalla se apago sola por un fallo electrico, se vuelve a encender
+  if (a.everyXFrames(60)) {
+    a.sendLCDCommand(0x8D); a.sendLCDCommand(0x14);   // bomba de carga
+    a.sendLCDCommand(0x20); a.sendLCDCommand(0x00);   // modo de direccionamiento
+    a.sendLCDCommand(0xAF);                           // pantalla encendida
+  }
+  static bool memError;
+  if (st > CLEAR) { memError = true; st = TITLE; }    // estado imposible: memoria danada
   a.clear();
+  if (memError) { a.setCursor(0, 49); a.print(F("ERR")); }
   switch (st) {
     case TITLE: title(); break;
     case INTRO:
