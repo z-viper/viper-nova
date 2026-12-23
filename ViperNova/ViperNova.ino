@@ -100,7 +100,7 @@ const uint16_t PROGMEM winSong[]   = { 523,100, 659,100, 784,100, 659,100, 880,1
 // ---------- estado ----------
 const uint8_t MAXS = 16, MAXF = 6, MAXE = 8, MAXX = 7;
 const uint8_t FIELD_H = 55;            // abajo va la barra de estado
-const uint8_t LEVELS = 8;
+const uint8_t LEVELS = 12;
 const int EE = EEPROM_STORAGE_SPACE_START + 100;
 
 // ---------- enemigos extra ----------
@@ -132,7 +132,11 @@ const Level PROGMEM levels[LEVELS] = {
   { 3, 25, 30, 18, 4, 55 },   // 5 MAREA
   { 0, 14, 24, 20, 1, 65 },   // 6 CHATARRA
   { 4, 25, 32, 18, 3, 70 },   // 7 TUNEL
-  { 0, 31, 22, 22, 5, 90 } }; // 8 NUCLEO
+  { 0, 31, 22, 22, 5, 90 },   // 8 NUCLEO
+  { 3, 27, 26, 22, 3, 100 },  // 9 ARRECIFE
+  { 2, 31, 28, 22, 4, 110 },  // 10 ABISMO
+  { 0, 31, 18, 26, 2, 120 },  // 11 TORMENTA
+  { 4, 31, 26, 26, 5, 150 } };// 12 CORONA
 
 struct Shot  { int16_t x, y; int8_t vy; uint8_t dmg, kind; bool on; };   // 0 bala, 1 laser, 2 misil
 struct Fx    { int16_t x, y; uint16_t points; uint8_t t; };               // explosion y puntos flotantes
@@ -153,6 +157,8 @@ Level cur;                              // datos del nivel actual
 int16_t px, py, bx, by, itemX, itemY;
 int8_t lives, rockets, bdir;
 uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, bstep, timer, itemType, weapon, power, bombT, clearT;
+uint8_t special, beamT, freezeT, holdB, ledLevel = 1;
+uint16_t charge;
 bool shield, bossOn, itemOn;
 uint16_t score, hi, scroll_, shown, bonus;
 
@@ -210,7 +216,7 @@ void startLevel() {
   memset(fo, 0, sizeof(fo));
   memset(es, 0, sizeof(es));
   memset(fx, 0, sizeof(fx));
-  bombT = 0;
+  bombT = 0; beamT = 0; freezeT = 0; holdB = 0;
   px = 4; py = 22;
   kills = 0; bossOn = false; itemOn = false;
   inv = 45; fireCd = 6; spawnCd = 20;
@@ -219,7 +225,7 @@ void startLevel() {
 }
 
 void newGame(uint8_t from) {
-  level = from; lives = 3; rockets = 3; score = 0; shown = 0; drops = 0; weapon = 0; power = 1; shield = false;
+  level = from; lives = 3; rockets = 3; score = 0; shown = 0; drops = 0; weapon = 0; power = 1; shield = false; special = 0; charge = 0;
   startLevel();
 }
 
@@ -293,7 +299,7 @@ void damageFoe(Foe &f, uint8_t dmg) {
   snd.tone(180, 30, 110, 50);
   if (++drops >= 4 && !itemOn) {
     drops = 0; itemOn = true; itemX = f.x; itemY = constrain(foeY(f), 12, 30);
-    itemType = random(6);
+    itemType = random(8);
   }
 }
 
@@ -325,6 +331,34 @@ void dropBomb() {
   if (bossOn) damageBoss(10);
 }
 
+void useSpecial() {
+  if (!rockets || bombT || beamT || freezeT) return;
+  if (special == 0) dropBomb();
+  else if (special == 1) { rockets--; beamT = 45; snd.tone(220, 80, 440, 300); }
+  else { rockets--; freezeT = 90; snd.tone(1000, 80, 500, 160); }
+}
+
+// B corto: usar el poder. B mantenido: cambiar de poder.
+void updateSpecial() {
+  if (a.pressed(B_BUTTON)) {
+    if (holdB < 255) holdB++;
+    if (holdB == 18) { special = (special + 1) % 3; snd.tone(700, 40, 950, 60); }
+  } else {
+    if (holdB && holdB < 18) useSpecial();
+    holdB = 0;
+  }
+  if (rockets < 5 && ++charge >= 450) { charge = 0; rockets++; snd.tone(520, 50, 780, 60); }  // recarga cada 15 s
+  if (freezeT) freezeT--;
+  if (!beamT) return;
+  beamT--;
+  if (beamT % 5) return;
+  for (uint8_t i = 0; i < MAXF; i++)
+    if (fo[i].on && fo[i].x > px && hit(px, py - 2, 128, 12, fo[i].x, foeY(fo[i]), 9, 8)) damageFoe(fo[i], 2);
+  for (uint8_t i = 0; i < MAXE; i++)
+    if (es[i].on && es[i].x > px && es[i].y > py - 4 && es[i].y < py + 12) es[i].on = false;
+  if (bossOn && st == PLAY && hit(px + 12, py - 2, 128, 12, bx, by, 22, 22)) damageBoss(3);
+}
+
 void updateItem() {
   if (!itemOn) return;
   if (a.everyXFrames(2)) itemX--;
@@ -337,8 +371,11 @@ void updateItem() {
     if (weapon == itemType - 1) power = min(power + 1, 3);
     else weapon = itemType - 1;
   }
-  else if (itemType == 4) rockets = min(rockets + 1, 5);
-  else lives = min(lives + 1, 5);
+  else if (itemType == 5) lives = min(lives + 1, 5);
+  else {                                  // B bomba, R rayo, F freno: cambia el poder y suma una carga
+    special = itemType == 4 ? 0 : itemType - 5;
+    rockets = min(rockets + 1, 5);
+  }
   score += 10; addFx(px + 6, py, 10);
 }
 
@@ -442,7 +479,7 @@ void play() {
 
   if (fireCd) fireCd--;
   if (a.pressed(A_BUTTON) && !fireCd) fireWeapon();
-  if (a.justPressed(B_BUTTON) && rockets > 0 && !bombT) dropBomb();
+  updateSpecial();
   if (st != PLAY) return;
   if (bombT) bombT--;
   if (inv) inv--;
@@ -453,7 +490,7 @@ void play() {
     bmax = bhp = cur.hp;
     snd.tones(bossSong);
   }
-  if (!bossOn && !spawnCd--) {
+  if (!bossOn && !freezeT && !spawnCd--) {
     uint8_t type;
     do { type = random(5); } while (!(cur.foes & (1 << type)));
     addFoe(type, 128, cur.terrain ? random(14, 30) : random(8, 40));
@@ -489,22 +526,24 @@ void play() {
   // enemigos
   for (uint8_t i = 0; i < MAXF; i++) if (fo[i].on) {
     Foe &f = fo[i];
+    if (!freezeT) {
     f.t++;
     f.x -= (f.type == 3) ? 3 : (f.type == 1) ? 2 : 1;
     if (f.type == 1 && (f.t & 3) == 0) f.y0 += (py > f.y0) - (py < f.y0);  // la polilla te persigue
     if (f.x < -9) { f.on = false; continue; }
     if (f.type == 0 && level > 1 && f.t == 40) enemyShot(f.x, foeY(f) + 3, -3, 0);
+    }
     if (hit(px + 1, py + 1, 10, 6, f.x + 1, foeY(f) + 1, 7, f.type == 3 ? 3 : 5)) { f.on = false; hurt(); }
   }
 
   if (bossOn) {
-    updateBoss();
+    if (!freezeT) updateBoss();
     if (hit(px, py + 1, 12, 6, bx + 2, by + 2, 18, 18)) hurt();
   }
 
   for (uint8_t i = 0; i < MAXE; i++) if (es[i].on) {
     EShot &e = es[i];
-    e.x += e.vx; e.y += e.vy;
+    if (!freezeT) { e.x += e.vx; e.y += e.vy; }
     if (e.x < -3 || e.y < 0 || e.y >= FIELD_H) e.on = false;
     else if (hit(px + 1, py + 1, 10, 6, e.x, e.y, 3, 3)) { e.on = false; hurt(); }
   }
@@ -546,7 +585,8 @@ void drawHud() {
   a.drawFastHLine(0, FIELD_H, 128);
   a.setCursor(0, 57);   a.print(shown);
   a.setCursor(40, 57);  a.print(F("V")); a.print(lives);
-  a.setCursor(60, 57);  a.print(F("B")); a.print(rockets);
+  a.setCursor(60, 57);  a.print((char)pgm_read_byte(PSTR("BRF") + special)); a.print(rockets);
+  if (rockets < 5) a.drawFastHLine(60, 56, charge / 40);
   a.setCursor(82, 57);  a.print((char)pgm_read_byte(PSTR("VLH") + weapon)); a.print(power);
   a.setCursor(110, 57); a.print(F("N")); a.print(level);
 }
@@ -634,10 +674,20 @@ void drawGame() {
   for (uint8_t i = 0; i < MAXE; i++) if (es[i].on) a.fillRect(es[i].x, es[i].y, 2, 2);
   if (bossOn) drawBoss();
   if (itemOn) {
-    const char letters[] = "EVLHB1";      // Escudo, armas V L H, Bomba, vida
+    const char letters[] = "EVLHB1RF";      // Escudo, armas V L H, Bomba, vida
     a.fillRect(itemX, itemY, 9, 11, BLACK);
     a.drawRoundRect(itemX, itemY, 9, 11, 2);
     a.drawChar(itemX + 2, itemY + 2, letters[itemType], WHITE, BLACK, 1);
+  }
+  if (beamT) {
+    uint8_t w = 2 + (a.frameCount & 1) * 2 + (beamT > 8 ? 2 : 0);
+    a.fillRect(px + 13, py + 4 - w / 2, 115 - px, w);
+    a.drawCircle(px + 14, py + 4, 3 + (a.frameCount % 3));
+    for (uint8_t x = px + 18; x < 128; x += 9) a.drawPixel(x + (a.frameCount % 7), py + ((x + a.frameCount) & 1 ? -1 : 9));
+  }
+  if (freezeT && (freezeT > 24 || (freezeT & 4))) {       // marco punteado mientras el tiempo esta frenado
+    for (uint8_t x = 0; x < 128; x += 4) { a.drawPixel(x, 0); a.drawPixel(x + 2, FIELD_H - 1); }
+    for (uint8_t y = 0; y < FIELD_H; y += 4) { a.drawPixel(0, y); a.drawPixel(127, y); }
   }
   drawFx();
   if (bombT) {                            // onda de la bomba
@@ -688,6 +738,8 @@ void title() {
   else centered(43, F("A: JUGAR"));
   centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);
+  a.setCursor(92, 57); a.print(F("LUZ ")); a.print(ledLevel);
+  if (a.justPressed(DOWN_BUTTON)) { ledLevel = (ledLevel + 1) % 4; EEPROM.update(EE + 5, ledLevel); }
   if (a.justPressed(UP_BUTTON)) {
     if (a.audio.enabled()) { snd.noTone(); a.audio.off(); }
     else { a.audio.on(); snd.tone(880, 80); }
@@ -709,12 +761,38 @@ void endScreen(const __FlashStringHelper *msg) {
   }
 }
 
+void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled(r * ledLevel, g * ledLevel, b * ledLevel); }
+
+void rainbow(uint8_t step) {              // recorre los colores suavemente
+  uint8_t h = step % 48, k = h % 16;
+  if (h < 16) led(15 - k, k, 0);
+  else if (h < 32) led(0, 15 - k, k);
+  else led(k, 0, 15 - k);
+}
+
+void updateLed() {
+  uint8_t breath = 2 + tri(a.frameCount / 2, 12);   // sube y baja lentamente
+  if (st == PAUSE) led(2, 2, 2);
+  else if (st == OVER) led(breath, 0, 0);
+  else if (st != PLAY) rainbow(a.frameCount / 3);
+  else if (inv > 45) led(20, 0, 0);                 // golpe: rojo
+  else if (beamT) led(0, breath, breath);           // rayo: celeste
+  else if (freezeT) led(0, 0, breath);              // freno: azul
+  else if (bombT) led(bombT, bombT / 3, 0);         // bomba: naranja que se apaga
+  else if (shield) led(0, breath / 2, breath);      // escudo: azul verdoso
+  else if (bossOn) led(breath, 0, breath / 4);      // jefe: rojo que respira
+  else if (weapon == 0) led(0, 6, 0);               // arma V: verde
+  else if (weapon == 1) led(6, 0, 6);               // arma L: morado
+  else led(8, 4, 0);                                // arma H: ambar
+}
+
 void setup() {
   a.begin();
   a.initRandomSeed();
   a.setFrameRate(30);
   if (EEPROM.read(EE) == 'A') EEPROM.get(EE + 1, hi);
   if (EEPROM.read(EE + 3) == 'L') savedLevel = constrain(EEPROM.read(EE + 4), 1, LEVELS);
+  if (EEPROM.read(EE + 5) < 4) ledLevel = EEPROM.read(EE + 5);
   for (uint8_t i = 0; i < 14; i++) stars[i] = { (uint8_t)random(128), (uint8_t)random(FIELD_H) };
   snd.tones(titleSong);
 }
@@ -722,8 +800,6 @@ void setup() {
 void loop() {
   if (!a.nextFrame()) return;
   a.pollButtons();
-  // diagnostico: la luz verde parpadea mientras el programa esta vivo
-  if (a.everyXFrames(15)) a.digitalWriteRGB(GREEN_LED, (a.frameCount / 15) & 1 ? RGB_ON : RGB_OFF);
   // si la pantalla se apago sola por un fallo electrico, se vuelve a encender
   if (a.everyXFrames(60)) {
     a.sendLCDCommand(0x8D); a.sendLCDCommand(0x14);   // bomba de carga
@@ -747,7 +823,11 @@ void loop() {
         case 5: centered(14, F("MAREA")); break;
         case 6: centered(14, F("CHATARRA")); break;
         case 7: centered(14, F("TUNEL")); break;
-        default: centered(14, F("NUCLEO"));
+        case 8: centered(14, F("NUCLEO")); break;
+        case 9: centered(14, F("ARRECIFE")); break;
+        case 10: centered(14, F("ABISMO")); break;
+        case 11: centered(14, F("TORMENTA")); break;
+        default: centered(14, F("CORONA"));
       }
       a.setTextSize(1);
       a.setCursor(46, 40); a.print(F("NIVEL ")); a.print(level);
@@ -768,5 +848,6 @@ void loop() {
     case OVER: endScreen(F("FIN")); break;
     case WIN:  endScreen(F("VICTORIA")); break;
   }
+  updateLed();
   a.display();
 }
