@@ -6,7 +6,8 @@ Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper*
 
 ## Qué tiene
 
-- Tres niveles: Niebla, Cumbres y Enjambre, cada uno con su jefe.
+- Ocho niveles: Niebla, Cumbres, Enjambre, Caverna, Marea, Chatarra, Túnel y Núcleo, cada uno con un jefe al final.
+- Recuerda el nivel en que vas: con B en el inicio se retoma desde el comienzo de ese nivel.
 - Objetos: `E` escudo, `T` disparo triple, `C` cohetes, `V` vida.
 - Música, efectos de sonido, pausa y récord guardado en la consola.
 

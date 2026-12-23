@@ -60,8 +60,39 @@ const uint16_t PROGMEM winSong[]   = { 523,100, 659,100, 784,100, 659,100, 880,1
 // ---------- estado ----------
 const uint8_t MAXS = 9, MAXF = 6, MAXE = 8;
 const uint8_t FIELD_H = 55;            // abajo va la barra de estado
-const uint8_t KILLS_PER_LEVEL = 15;
+const uint8_t LEVELS = 8;
 const int EE = EEPROM_STORAGE_SPACE_START + 100;
+
+// ---------- enemigos extra ----------
+const uint16_t PROGMEM dartImg[] = {   // dardo: rapido y recto
+  0b000000111,
+  0b000111100,
+  0b111111111,
+  0b000111100,
+  0b000000111 };
+
+const uint16_t PROGMEM jellyImg[] = {  // medusa: sube y baja
+  0b001111100,
+  0b011111110,
+  0b110111011,
+  0b111111111,
+  0b010101010,
+  0b100100100,
+  0b010010010 };
+
+// ---------- niveles ----------
+// terreno: 0 nada, 1 cerros, 2 estalactitas, 3 olas, 4 tunel
+// enemigos (suma): 1 ojo, 2 polilla, 4 roca, 8 dardo, 16 medusa
+struct Level { uint8_t terrain, foes, spawn, kills, boss, hp; };
+const Level PROGMEM levels[LEVELS] = {
+  { 0,  5, 38, 12, 0, 24 },   // 1 NIEBLA
+  { 1,  3, 36, 14, 1, 32 },   // 2 CUMBRES
+  { 0,  7, 30, 16, 2, 40 },   // 3 ENJAMBRE
+  { 2, 21, 34, 16, 3, 48 },   // 4 CAVERNA
+  { 3, 25, 30, 18, 4, 55 },   // 5 MAREA
+  { 0, 14, 24, 20, 1, 65 },   // 6 CHATARRA
+  { 4, 25, 32, 18, 3, 70 },   // 7 TUNEL
+  { 0, 31, 22, 22, 5, 90 } }; // 8 NUCLEO
 
 struct Shot  { int16_t x, y; int8_t vy; uint8_t dmg; bool on; };
 struct Foe   { int16_t x; int8_t y0; uint8_t type, t, hp; bool on; };
@@ -76,9 +107,10 @@ Star stars[14];
 enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN };
 State st = TITLE;
 
+Level cur;                              // datos del nivel actual
 int16_t px, py, bx, by, itemX, itemY;
 int8_t lives, rockets, bdir;
-uint8_t level, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, timer, itemType, triple;
+uint8_t level, savedLevel = 1, kills, drops, inv, fireCd, spawnCd, bhp, bmax, bcd, bstep, timer, itemType, triple;
 bool shield, bossOn, itemOn;
 uint16_t score, hi, scroll_;
 
@@ -100,10 +132,19 @@ uint8_t tri(uint16_t v, uint8_t top) {  // onda triangular 0..top
   return m > top ? 2 * top - m : m;
 }
 
-uint8_t ground(uint8_t x) {             // cerros del nivel 2
-  if (level != 2) return 0;
+uint8_t floorH(uint8_t x) {
   uint16_t w = x + scroll_;
-  return 1 + tri(w / 3, 7) + tri(w, 3);
+  if (cur.terrain == 1) return 1 + tri(w / 3, 7) + tri(w, 3);
+  if (cur.terrain == 3) return 2 + tri(w / 2, 9);
+  if (cur.terrain == 4) return 2 + tri(w / 4, 6);
+  return 0;
+}
+
+uint8_t ceilH(uint8_t x) {
+  uint16_t w = x + scroll_;
+  if (cur.terrain == 2) return 1 + tri(w / 3, 6) + tri(w, 3);
+  if (cur.terrain == 4) return 2 + tri((w + 40) / 4, 6);
+  return 0;
 }
 
 void beep(uint16_t f, uint16_t ms) { if (!snd.playing()) snd.tone(f, ms); }
@@ -117,6 +158,12 @@ void saveHi() {
 
 // ---------- partida ----------
 void startLevel() {
+  memcpy_P(&cur, &levels[level - 1], sizeof(cur));
+  if (level != savedLevel) {            // recuerda en que nivel vas, aunque apagues
+    savedLevel = level;
+    EEPROM.update(EE + 3, 'L');
+    EEPROM.update(EE + 4, savedLevel);
+  }
   memset(ps, 0, sizeof(ps));
   memset(fo, 0, sizeof(fo));
   memset(es, 0, sizeof(es));
@@ -127,8 +174,8 @@ void startLevel() {
   snd.tones(levelSong);
 }
 
-void newGame() {
-  level = 1; lives = 3; rockets = 3; score = 0; drops = 0; triple = 0; shield = false;
+void newGame(uint8_t from) {
+  level = from; lives = 3; rockets = 3; score = 0; drops = 0; triple = 0; shield = false;
   startLevel();
 }
 
@@ -154,23 +201,24 @@ void enemyShot(int16_t x, int16_t y, int8_t vx, int8_t vy) {
 
 void addFoe(uint8_t type, int16_t x, int8_t y) {
   for (uint8_t i = 0; i < MAXF; i++) if (!fo[i].on) {
-    fo[i] = { x, y, type, 0, (uint8_t)(type == 2 ? 3 : 1), true };
+    fo[i] = { x, y, type, 0, (uint8_t)(type == 2 ? 3 : type == 4 ? 2 : 1), true };
     return;
   }
 }
 
 int16_t foeY(const Foe &f) {
   if (f.type == 0) return f.y0 + tri(f.t / 2, 14) - 7;   // el ojo ondula
+  if (f.type == 4) return f.y0 + tri(f.t, 24) - 12;      // la medusa sube y baja
   return f.y0;
 }
 
 void damageFoe(Foe &f, uint8_t dmg) {
   if (f.hp > dmg) { f.hp -= dmg; beep(300, 20); return; }
   f.on = false; score += 5 * level;
-  if (kills < KILLS_PER_LEVEL) kills++;
+  if (kills < cur.kills) kills++;
   snd.tone(180, 30, 110, 50);
   if (++drops >= 6 && !itemOn) {
-    drops = 0; itemOn = true; itemX = f.x; itemY = constrain(foeY(f), 0, 34);
+    drops = 0; itemOn = true; itemX = f.x; itemY = constrain(foeY(f), 12, 30);
     itemType = random(4);
   }
 }
@@ -179,7 +227,8 @@ void bossDown() {
   bossOn = false; score += 100 * level;
   memset(es, 0, sizeof(es));
   rockets = min(rockets + 2, 5);
-  if (level == 3) { saveHi(); timer = 30; st = WIN; snd.tones(winSong); }
+  lives = min(lives + 1, 5);
+  if (level == LEVELS) { saveHi(); timer = 30; st = WIN; snd.tones(winSong); }
   else { level++; startLevel(); }
 }
 
@@ -187,7 +236,7 @@ void updateItem() {
   if (!itemOn) return;
   if (a.everyXFrames(2)) itemX--;
   if (itemX < -9) itemOn = false;
-  if (!hit(px, py, 12, 8, itemX, itemY, 9, 9)) return;
+  if (!hit(px, py, 12, 8, itemX, itemY, 9, 11)) return;
   itemOn = false;
   snd.tone(660, 60, 990, 90);
   if (itemType == 0) shield = true;
@@ -196,42 +245,80 @@ void updateItem() {
   else lives = min(lives + 1, 5);
 }
 
-void updateBoss() {
-  if (bx > 100) { bx--; return; }
-  if (a.everyXFrames(level == 3 ? 1 : 2)) by += bdir;
-  if (by <= 1) bdir = 1;
-  if (by >= (level == 2 ? 20 : FIELD_H - 22)) bdir = -1;
-  if (--bcd) return;
-  if (level == 1) {                       // dispara apuntando
+// jefes: 0 ojo, 1 cristal, 2 colmena, 3 pulpo, 4 muralla, 5 nucleo (combina ataques)
+void bossAttack(uint8_t kind) {
+  if (kind == 0) {                        // dispara apuntando
     bcd = 28;
     enemyShot(bx, by + 10, -3, constrain((py - by - 6) / 14, -2, 2));
-  } else if (level == 2) {                // abanico de tres
+  } else if (kind == 1) {                 // abanico de tres
     bcd = 34;
     for (int8_t v = -1; v <= 1; v++) enemyShot(bx, by + 10, -2, v);
-  } else {                                // suelta polillas y dispara
-    bcd = 30;
+  } else if (kind == 2) {                 // suelta polillas y dispara
+    bcd = 36;
     addFoe(1, bx, by + 6);
     enemyShot(bx, by + 10, -3, 0);
+  } else if (kind == 3) {                 // dos tentaculos
+    bcd = 24;
+    enemyShot(bx, by + 2, -3, 0);
+    enemyShot(bx, by + 19, -3, 0);
+  } else {                                // muralla con un hueco
+    bcd = 46;
+    uint8_t gap = random(4);
+    for (uint8_t i = 0; i < 4; i++) if (i != gap) enemyShot(bx, 6 + i * 13, -2, 0);
   }
+}
+
+void updateBoss() {
+  if (bx > 100) { bx--; return; }
+  if (cur.boss == 3) {                    // el pulpo te sigue
+    if (a.everyXFrames(2)) by += (py - 7 > by) - (py - 7 < by);
+  } else {
+    if (a.everyXFrames(cur.boss == 2 || cur.boss == 5 ? 1 : 2)) by += bdir;
+    if (by <= 1) bdir = 1;
+    if (by >= (cur.terrain ? 22 : FIELD_H - 22)) bdir = -1;
+  }
+  if (--bcd) return;
+  bossAttack(cur.boss == 5 ? bstep++ % 5 : cur.boss);
   beep(110, 40);
 }
 
 void drawBoss() {
   int16_t cx = bx + 11, cy = by + 11;
-  if (level == 1) {                       // gran ojo
-    a.fillCircle(cx, cy, 10);
-    a.fillCircle(cx - 3, cy, 5, BLACK);
-    a.fillCircle(cx - 4, cy + constrain((py - by - 6) / 12, -2, 2), 2);
-  } else if (level == 2) {                // cristal
-    a.fillTriangle(bx, cy, cx, by, cx, by + 21);
-    a.fillTriangle(bx + 21, cy, cx, by, cx, by + 21);
-    a.fillTriangle(bx + 6, cy, cx, by + 6, cx, by + 16, BLACK);
-  } else {                                // colmena
-    a.fillRoundRect(bx, by, 22, 22, 6);
-    for (uint8_t i = 0; i < 3; i++) a.fillCircle(bx + 6 + (i & 1) * 9, by + 5 + i * 6, 2, BLACK);
-    uint8_t o = tri(a.frameCount / 3, 4);
-    a.drawFastHLine(bx - 4 - o, by + 4, 4 + o);
-    a.drawFastHLine(bx - 4 - o, by + 17, 4 + o);
+  uint8_t o = tri(a.frameCount / 3, 4);
+  switch (cur.boss) {
+    case 0:                               // gran ojo
+      a.fillCircle(cx, cy, 10);
+      a.fillCircle(cx - 3, cy, 5, BLACK);
+      a.fillCircle(cx - 4, cy + constrain((py - by - 6) / 12, -2, 2), 2);
+      break;
+    case 1:                               // cristal
+      a.fillTriangle(bx, cy, cx, by, cx, by + 21);
+      a.fillTriangle(bx + 21, cy, cx, by, cx, by + 21);
+      a.fillTriangle(bx + 6, cy, cx, by + 6, cx, by + 16, BLACK);
+      break;
+    case 2:                               // colmena
+      a.fillRoundRect(bx, by, 22, 22, 6);
+      for (uint8_t i = 0; i < 3; i++) a.fillCircle(bx + 6 + (i & 1) * 9, by + 5 + i * 6, 2, BLACK);
+      a.drawFastHLine(bx - 4 - o, by + 4, 4 + o);
+      a.drawFastHLine(bx - 4 - o, by + 17, 4 + o);
+      break;
+    case 3:                               // pulpo
+      a.fillCircle(cx, by + 8, 8);
+      a.fillRect(cx - 5, by + 6, 3, 3, BLACK);
+      for (uint8_t i = 0; i < 4; i++)
+        a.drawLine(cx - 6 + i * 4, by + 14, cx - 8 + i * 4 + o, by + 21);
+      break;
+    case 4:                               // muralla
+      a.drawRect(bx, by, 22, 22);
+      for (uint8_t i = 0; i < 4; i++) a.fillRect(bx + 3, by + 2 + i * 5, 16, 3);
+      a.drawFastVLine(bx + 8 + o, by, 22, BLACK);
+      break;
+    default:                              // nucleo
+      a.drawCircle(cx, cy, 11);
+      a.drawCircle(cx, cy, 7);
+      a.fillCircle(cx, cy, 2 + o / 2);
+      a.drawLine(bx + o, by, bx + 21 - o, by + 21);
+      a.drawLine(bx + 21 - o, by, bx + o, by + 21);
   }
   a.drawFastHLine(84, 0, (uint16_t)bhp * 42 / bmax);     // vida del jefe
 }
@@ -259,16 +346,16 @@ void play() {
   if (triple && a.everyXFrames(2)) triple--;
 
   // aparicion de enemigos y del jefe
-  if (!bossOn && kills >= KILLS_PER_LEVEL) {
-    bossOn = true; bx = 128; by = 10; bdir = 1; bcd = 40;
-    bmax = bhp = 20 + 10 * level;
+  if (!bossOn && kills >= cur.kills) {
+    bossOn = true; bx = 128; by = 12; bdir = 1; bcd = 40; bstep = 0;
+    bmax = bhp = cur.hp;
     snd.tones(bossSong);
   }
   if (!bossOn && !spawnCd--) {
-    uint8_t type = random(level == 1 ? 2 : 3);   // en el nivel 1 no hay polillas rapidas ni rocas
-    if (level == 1 && type == 1) type = 2;
-    addFoe(type, 128, random(8, level == 2 ? 30 : 40));
-    spawnCd = 44 - level * 6;
+    uint8_t type;
+    do { type = random(5); } while (!(cur.foes & (1 << type)));
+    addFoe(type, 128, cur.terrain ? random(14, 30) : random(8, 40));
+    spawnCd = cur.spawn;
   }
 
   // disparos propios
@@ -295,11 +382,11 @@ void play() {
   for (uint8_t i = 0; i < MAXF; i++) if (fo[i].on) {
     Foe &f = fo[i];
     f.t++;
-    f.x -= (f.type == 1) ? 2 : 1;
+    f.x -= (f.type == 3) ? 3 : (f.type == 1) ? 2 : 1;
     if (f.type == 1 && (f.t & 3) == 0) f.y0 += (py > f.y0) - (py < f.y0);  // la polilla te persigue
     if (f.x < -9) { f.on = false; continue; }
     if (f.type == 0 && level > 1 && f.t == 40) enemyShot(f.x, foeY(f) + 3, -3, 0);
-    if (hit(px + 1, py + 1, 10, 6, f.x + 1, foeY(f) + 1, 7, 6)) { f.on = false; hurt(); }
+    if (hit(px + 1, py + 1, 10, 6, f.x + 1, foeY(f) + 1, 7, f.type == 3 ? 3 : 5)) { f.on = false; hurt(); }
   }
 
   if (bossOn) {
@@ -315,7 +402,9 @@ void play() {
   }
 
   updateItem();
-  if (py + 7 > FIELD_H - ground(px + 6)) { hurt(); py -= 6; if (py < 0) py = 0; }
+  uint8_t low = floorH(px + 6), high = ceilH(px + 6);
+  if (py + 7 > FIELD_H - low) { hurt(); py = max(0, py - 6); }
+  if (py + 1 < high)          { hurt(); py = min(FIELD_H - 8, py + 6); }
 }
 
 // ---------- dibujo ----------
@@ -328,9 +417,10 @@ void drawStars(bool move) {
 
 void drawGame() {
   drawStars(st == PLAY);
-  if (level == 2) for (uint8_t x = 0; x < 128; x++) {
-    uint8_t h = ground(x);
-    a.drawFastVLine(x, FIELD_H - h, h);
+  if (cur.terrain) for (uint8_t x = 0; x < 128; x++) {
+    uint8_t low = floorH(x), high = ceilH(x);
+    if (low) a.drawFastVLine(x, FIELD_H - low, low);
+    if (high) a.drawFastVLine(x, 0, high);
   }
   if (!inv || (inv & 4)) drawImg(px, py, shipImg, 12, 8);
   if (shield) a.drawCircle(px + 6, py + 4, 8);
@@ -342,7 +432,9 @@ void drawGame() {
     Foe &f = fo[i];
     if (f.type == 0)      drawImg(f.x, foeY(f), eyeImg, 9, 7);
     else if (f.type == 1) drawImg(f.x, foeY(f), mothImg, 9, 9);
-    else                  drawImg(f.x, foeY(f), rockImg, 9, 8);
+    else if (f.type == 2) drawImg(f.x, foeY(f), rockImg, 9, 8);
+    else if (f.type == 3) drawImg(f.x, foeY(f), dartImg, 9, 5);
+    else                  drawImg(f.x, foeY(f), jellyImg, 9, 7);
   }
   for (uint8_t i = 0; i < MAXE; i++) if (es[i].on) a.fillRect(es[i].x, es[i].y, 2, 2);
   if (bossOn) drawBoss();
@@ -396,7 +488,8 @@ void title() {
   a.drawBitmap(58, 14, zviperBmp, 66, 18, WHITE);
   a.setCursor(97, 36); a.print(F("by"));
   a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
-  centered(43, F("A: JUGAR"));
+  if (savedLevel > 1) { a.setCursor(16, 43); a.print(F("A:NUEVO B:NIV ")); a.print(savedLevel); }
+  else centered(43, F("A: JUGAR"));
   centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);
   if (a.justPressed(UP_BUTTON)) {
@@ -404,7 +497,8 @@ void title() {
     else { a.audio.on(); snd.tone(880, 80); }
     a.audio.saveOnOff();
   }
-  if (a.justPressed(A_BUTTON)) newGame();
+  if (a.justPressed(A_BUTTON)) newGame(1);
+  else if (a.justPressed(B_BUTTON) && savedLevel > 1) newGame(savedLevel);
 }
 
 void endScreen(const __FlashStringHelper *msg) {
@@ -424,6 +518,7 @@ void setup() {
   a.initRandomSeed();
   a.setFrameRate(30);
   if (EEPROM.read(EE) == 'A') EEPROM.get(EE + 1, hi);
+  if (EEPROM.read(EE + 3) == 'L') savedLevel = constrain(EEPROM.read(EE + 4), 1, LEVELS);
   for (uint8_t i = 0; i < 14; i++) stars[i] = { (uint8_t)random(128), (uint8_t)random(FIELD_H) };
   snd.tones(titleSong);
 }
@@ -437,7 +532,16 @@ void loop() {
     case INTRO:
       drawStars(true);
       a.setTextSize(2);
-      centered(14, level == 1 ? F("NIEBLA") : level == 2 ? F("CUMBRES") : F("ENJAMBRE"));
+      switch (level) {
+        case 1: centered(14, F("NIEBLA")); break;
+        case 2: centered(14, F("CUMBRES")); break;
+        case 3: centered(14, F("ENJAMBRE")); break;
+        case 4: centered(14, F("CAVERNA")); break;
+        case 5: centered(14, F("MAREA")); break;
+        case 6: centered(14, F("CHATARRA")); break;
+        case 7: centered(14, F("TUNEL")); break;
+        default: centered(14, F("NUCLEO"));
+      }
       a.setTextSize(1);
       a.setCursor(46, 40); a.print(F("NIVEL ")); a.print(level);
       if (!--timer) st = PLAY;
