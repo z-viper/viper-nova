@@ -1,0 +1,39 @@
+![Viper Nova por z-viper](docs/banner.png)
+
+# Viper Nova
+
+Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper**.
+
+## Qué tiene
+
+- Tres niveles: Niebla, Cumbres y Enjambre, cada uno con su jefe.
+- Objetos: `E` escudo, `T` disparo triple, `C` cohetes, `V` vida.
+- Música, efectos de sonido, pausa y récord guardado en la consola.
+
+## Controles
+
+| Botón | Acción |
+|---|---|
+| Flechas | Mover la nave |
+| A (mantener) | Disparar |
+| B | Cohete, atraviesa enemigos |
+| Izquierda + derecha | Pausa (A para seguir) |
+| Arriba, en el inicio | Activar o quitar el sonido |
+
+## Cómo jugarlo
+
+**Sin programar:** descarga `ViperNova.hex` y cárgalo con tu programa de grabación para Arduboy.
+
+**Desde el código:**
+
+1. En Arduino IDE, instala las librerías `Arduboy2` y `ArduboyTones`.
+2. Abre `ViperNova/ViperNova.ino`.
+3. Elige la placa **Arduino Leonardo** y sube el programa.
+
+## Comentarios
+
+Se agradecen ideas y errores en la pestaña **Issues**. Si te gusta, deja una estrella.
+
+## Licencia
+
+MIT. Puedes usarlo y modificarlo citando a z-viper.
