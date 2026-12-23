@@ -857,12 +857,20 @@ const uint8_t PROGMEM signPts[] = {
 
 uint8_t signT;
 
-// z-viper by Liz escribiendose a pantalla completa
+void sparkle(int16_t x, int16_t y, uint8_t age) {   // destello en cruz que crece y se apaga
+  uint8_t r = tri(age, 4);
+  a.drawFastHLine(x - r, y, r * 2 + 1);
+  a.drawFastVLine(x, y - r, r * 2 + 1);
+}
+
+// 1) la firma se escribe entre estrellas  2) la recorre un brillo  3) barrido en persianas
 void signScreen() {
   const uint16_t total = sizeof(signPts) / 2;
+  const uint8_t done = total / 2;
   if (signT < 255) signT++;
   uint16_t n = min((uint16_t)(signT * 2), total);
   uint8_t tx = 255, ty = 0;
+  drawStars(true);
   for (uint16_t i = 1; i < n; i++) {
     uint8_t x0 = pgm_read_byte(signPts + 2 * i - 2), y0 = pgm_read_byte(signPts + 2 * i - 1);
     uint8_t x1 = pgm_read_byte(signPts + 2 * i), y1 = pgm_read_byte(signPts + 2 * i + 1);
@@ -873,10 +881,36 @@ void signScreen() {
   }
   if (n > total - 40) { a.setCursor(92, 52); a.print(F("by")); }
   if (n < total && tx != 255) {           // destello en la punta del lapiz
-    a.fillCircle(tx, ty, 1);
-    for (uint8_t i = 0; i < 4; i++) a.drawPixel(tx + random(-4, 5), ty + random(-4, 5));
+    sparkle(tx, ty, signT);
+    for (uint8_t i = 0; i < 4; i++) a.drawPixel(tx + random(-5, 6), ty + random(-5, 6));
   }
-  if (a.justPressed(A_BUTTON) || signT > total / 2 + 60) st = TITLE;
+  if (signT > done && signT < done + 32) {             // brillo diagonal que recorre las letras
+    int16_t pos = (signT - done) * 6 - 20;
+    for (uint8_t k = 0; k < 2; k++) {
+      int16_t x = pos + k * 5;
+      a.drawLine(x + 20, 0, x - 12, 63, BLACK);
+      a.drawLine(x + 21, 0, x - 11, 63, BLACK);
+    }
+    a.drawLine(pos + 23, 0, pos - 9, 63, WHITE);
+    sparkle(pos + 12, 16, signT);
+  }
+  if (signT > done + 12) {                             // chispas que quedan titilando
+    sparkle(124, 6, signT);
+    sparkle(6, 52, signT + 3);
+    sparkle(70, 58, signT + 6);
+  }
+  if (signT > done + 44) {                             // barrido: persianas desde ambos lados
+    uint8_t k = signT - done - 44;
+    for (uint8_t row = 0; row < 8; row++) {
+      int16_t w = (int16_t)k * 9 - row * 4;
+      if (w <= 0) continue;
+      if (w > 128) w = 128;
+      bool right = row & 1;
+      a.fillRect(right ? 128 - w : 0, row * 8, w, 8, BLACK);
+      if (w < 128) a.drawFastVLine(right ? 127 - w : w, row * 8, 8);
+    }
+  }
+  if (a.justPressed(A_BUTTON) || signT > done + 64) st = TITLE;
 }
 
 void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled((r * ledLevel + 2) / 3, (g * ledLevel + 2) / 3, (b * ledLevel + 2) / 3); }
