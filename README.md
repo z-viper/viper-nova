@@ -1,4 +1,6 @@
-![Viper Nova por z-viper](docs/banner.png)
+[![Viper Nova por z-viper](docs/banner.png)](https://github.com/z-viper)
+
+Más proyectos en mi perfil: [github.com/z-viper](https://github.com/z-viper)
 
 # Viper Nova
 

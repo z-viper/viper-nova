@@ -833,7 +833,8 @@ void title() {
   a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
   if (savedLevel > 1) { a.setCursor(16, 43); a.print(F("A:NUEVO B:NIV ")); a.print(savedLevel); }
   else centered(43, F("A: JUGAR"));
-  centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
+  if (a.frameCount % 240 >= 150) centered(50, F("github.com/z-viper"));
+  else centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);
   a.setCursor(92, 57); a.print(F("LUZ ")); a.print(ledLevel);
   if (a.justPressed(DOWN_BUTTON)) { ledLevel = (ledLevel + 1) % 4; EEPROM.update(EE + 5, ledLevel); }
