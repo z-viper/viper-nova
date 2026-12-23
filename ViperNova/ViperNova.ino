@@ -1,5 +1,5 @@
 // Viper Nova: juego de naves para Arduboy, por z-viper. Licencia MIT.
-// Flechas: mover. A: disparar (mantener). B: bomba.
+// Flechas: mover. A: disparar (mantener). B: usar el poder (mantener B: cambiarlo).
 // Izquierda + derecha: pausa. En el titulo, ARRIBA activa o silencia el sonido.
 #include <Arduboy2.h>
 #include <ArduboyTones.h>
@@ -93,6 +93,11 @@ const uint16_t PROGMEM bossSong[]  = { 147,150, 0,50, 147,150, 0,50, 156,150, 13
 const uint16_t PROGMEM overSong[]  = { 392,180, 311,180, 262,180, 196,450, TONES_END };
 const uint16_t PROGMEM winSong[]   = { 523,100, 659,100, 784,100, 659,100, 880,100, 1047,400, TONES_END };
 
+const char n1[] PROGMEM = "NIEBLA", n2[] PROGMEM = "CUMBRES", n3[] PROGMEM = "ENJAMBRE", n4[] PROGMEM = "CAVERNA",
+  n5[] PROGMEM = "MAREA", n6[] PROGMEM = "CHATARRA", n7[] PROGMEM = "TUNEL", n8[] PROGMEM = "NUCLEO",
+  n9[] PROGMEM = "ARRECIFE", n10[] PROGMEM = "ABISMO", n11[] PROGMEM = "TORMENTA", n12[] PROGMEM = "CORONA";
+const char *const levelNames[] PROGMEM = { n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12 };
+
 // ---------- estado ----------
 const uint8_t MAXS = 16, MAXF = 6, MAXE = 8, MAXX = 7;
 const uint8_t FIELD_H = 55;            // abajo va la barra de estado
@@ -164,7 +169,7 @@ void drawImg(int16_t x, int16_t y, const uint16_t *rows, uint8_t w, uint8_t h) {
   for (uint8_t r = 0; r < h; r++) {
     uint16_t bits = pgm_read_word(rows + r);
     for (uint8_t c = 0; c < w; c++)
-      if (bits & (1 << (w - 1 - c))) a.drawPixel(x + c, y + r);
+      if (bits & (1U << (w - 1 - c))) a.drawPixel(x + c, y + r);
   }
 }
 
@@ -203,6 +208,7 @@ void saveHi() {
 
 // ---------- partida ----------
 void startLevel() {
+  saveHi();
   memcpy_P(&cur, &levels[level - 1], sizeof(cur));
   if (level != savedLevel) {            // recuerda en que nivel vas, aunque apagues
     savedLevel = level;
@@ -603,7 +609,7 @@ void stageClear() {
   if (age > 24) {
     a.setCursor(40, 6); a.print(F("NIVEL ")); a.print(level);
     a.setTextSize(2); a.setCursor(16, 18); a.print(F("SUPERADO")); a.setTextSize(1);
-    a.setCursor(34, 40); a.print(F("BONO ")); a.print((uint16_t)min((long)bonus, (long)(age - 24) * bonus / 50));
+    a.setCursor(34, 40); a.print(F("BONO ")); a.print(age < 74 ? (uint16_t)(age - 24) * bonus / 50 : bonus);
   }
   drawHud();
   if (!--clearT) {
@@ -652,11 +658,7 @@ const uint16_t PROGMEM shipDownImg[] = {
 
 void drawShip(int16_t x, int16_t y) {
   const uint16_t *pose = tilt <= -3 ? shipUpImg : tilt >= 3 ? shipDownImg : shipImg;
-  for (uint8_t r = 0; r < 11; r++) {
-    uint16_t bits = pgm_read_word(pose + r);
-    for (uint8_t col = 0; col < 16; col++)
-      if (bits & (0x8000 >> col)) a.drawPixel(x - 3 + col, y - 1 + r);
-  }
+  drawImg(x - 3, y - 1, pose, 16, 11);
   uint8_t f = a.frameCount % 3;         // llama del propulsor
   a.drawFastHLine(x - 6 - f, y + 3, 2 + f);
   a.drawFastHLine(x - 6 - f, y + 5, 2 + f);
@@ -716,10 +718,9 @@ void drawGame() {
   for (uint8_t i = 0; i < MAXE; i++) if (es[i].on) a.fillRect(es[i].x, es[i].y, 2, 2);
   if (bossOn) drawBoss();
   if (itemOn) {
-    const char letters[] = "EVLHB1RF";      // Escudo, armas V L H, Bomba, vida
     a.fillRect(itemX, itemY, 9, 11, BLACK);
     a.drawRoundRect(itemX, itemY, 9, 11, 2);
-    a.drawChar(itemX + 2, itemY + 2, letters[itemType], WHITE, BLACK, 1);
+    a.drawChar(itemX + 2, itemY + 2, pgm_read_byte(PSTR("EVLHB1RF") + itemType), WHITE, BLACK, 1);   // escudo, armas, bomba, vida
   }
   if (beamT) {
     uint8_t w = 2 + (a.frameCount & 1) * 2 + (beamT > 8 ? 2 : 0);
@@ -833,8 +834,7 @@ void title() {
   a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
   if (savedLevel > 1) { a.setCursor(16, 43); a.print(F("A:NUEVO B:NIV ")); a.print(savedLevel); }
   else centered(43, F("A: JUGAR"));
-  if (a.frameCount % 240 >= 150) centered(50, F("github.com/z-viper"));
-  else centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
+  centered(50, a.audio.enabled() ? F("SONIDO SI (^)") : F("SONIDO NO (^)"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);
   a.setCursor(92, 57); a.print(F("LUZ ")); a.print(ledLevel);
   if (a.justPressed(DOWN_BUTTON)) { ledLevel = (ledLevel + 1) % 4; EEPROM.update(EE + 5, ledLevel); }
@@ -901,11 +901,15 @@ void signScreen() {
   }
   if (signT > done + 12) {                             // chispas que quedan titilando
     sparkle(124, 6, signT);
-    sparkle(6, 52, signT + 3);
+    sparkle(78, 49, signT + 3);
     sparkle(70, 58, signT + 6);
   }
-  if (signT > done + 44) {                             // barrido: persianas desde ambos lados
-    uint8_t k = signT - done - 44;
+  if (signT > done + 32) {                             // al terminar la animacion: el GitHub
+    a.setCursor(0, 47); a.print(F("github.com"));
+    a.setCursor(0, 56); a.print(F("/z-viper"));
+  }
+  if (signT > done + 80) {                             // barrido: persianas desde ambos lados
+    uint8_t k = signT - done - 80;
     for (uint8_t row = 0; row < 8; row++) {
       int16_t w = (int16_t)k * 9 - row * 4;
       if (w <= 0) continue;
@@ -915,7 +919,7 @@ void signScreen() {
       if (w < 128) a.drawFastVLine(right ? 127 - w : w, row * 8, 8);
     }
   }
-  if (a.justPressed(A_BUTTON) || signT > done + 64) st = TITLE;
+  if (a.justPressed(A_BUTTON) || signT > done + 100) st = TITLE;
 }
 
 void led(uint8_t r, uint8_t g, uint8_t b) { a.setRGBled((r * ledLevel + 2) / 3, (g * ledLevel + 2) / 3, (b * ledLevel + 2) / 3); }
@@ -973,20 +977,7 @@ void loop() {
     case INTRO:
       drawStars(true);
       a.setTextSize(2);
-      switch (level) {
-        case 1: centered(14, F("NIEBLA")); break;
-        case 2: centered(14, F("CUMBRES")); break;
-        case 3: centered(14, F("ENJAMBRE")); break;
-        case 4: centered(14, F("CAVERNA")); break;
-        case 5: centered(14, F("MAREA")); break;
-        case 6: centered(14, F("CHATARRA")); break;
-        case 7: centered(14, F("TUNEL")); break;
-        case 8: centered(14, F("NUCLEO")); break;
-        case 9: centered(14, F("ARRECIFE")); break;
-        case 10: centered(14, F("ABISMO")); break;
-        case 11: centered(14, F("TORMENTA")); break;
-        default: centered(14, F("CORONA"));
-      }
+      centered(14, (const __FlashStringHelper *)pgm_read_ptr(&levelNames[level - 1]));
       a.setTextSize(1);
       a.setCursor(46, 40); a.print(F("NIVEL ")); a.print(level);
       if (!--timer) st = PLAY;
