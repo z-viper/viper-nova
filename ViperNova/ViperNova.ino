@@ -375,7 +375,7 @@ const uint8_t PROGMEM signature[][4] = {
   {47,10,53,10}, {53,10,53,7}, {53,7,50,6}, {50,6,47,9}, {47,9,47,13},
   {47,13,50,14}, {50,14,54,13},                                              // e
   {58,6,57,14}, {58,9,61,6}, {61,6,64,7},                                    // r
-  {38,19,68,16} };                                                           // rubrica
+  {2,19,56,17} };                                                           // rubrica
 
 void drawSignature(int16_t ox, int16_t oy) {
   for (uint8_t i = 0; i < sizeof(signature) / 4; i++) {
@@ -392,7 +392,8 @@ void title() {
   a.setTextSize(2);
   centered(0, F("VIPER NOVA"));
   a.setTextSize(1);
-  drawSignature(27, 15);
+  drawSignature(18, 15);
+  a.setCursor(88, 29); a.print(F("by Liz"));
   centered(39, F("A: JUGAR"));
   centered(48, a.audio.enabled() ? F("ARRIBA: SONIDO SI") : F("ARRIBA: SONIDO NO"));
   a.setCursor(0, 57); a.print(F("RECORD ")); a.print(hi);

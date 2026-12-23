@@ -2,7 +2,7 @@
 
 # Viper Nova
 
-Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper**.
+Juego de naves para Arduboy, con arte, niveles y música propios. Por **z-viper**, con diseño by Liz.
 
 ## Qué tiene
 
