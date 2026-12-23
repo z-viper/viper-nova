@@ -150,7 +150,7 @@ EShot es[MAXE];
 Fx fx[MAXX];
 Star stars[14];
 
-enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN, CLEAR };
+enum State { TITLE, INTRO, PLAY, PAUSE, OVER, WIN, CLEAR, LAUNCH };
 State st = TITLE;
 
 Level cur;                              // datos del nivel actual
@@ -716,21 +716,77 @@ const uint16_t PROGMEM glA[] = { 0b0000110000, 0b0001111000, 0b0001111000, 0b001
 const uint8_t PROGMEM zviperBmp[] = { 0x10,0x18,0x08,0x8C,0xCC,0x6C,0x6C,0x3C,0x1C,0x0C,0x04,0xC0,0xC0,0xC0,0x40,0x40,0x00,0x78,0xF0,0x00,0x00,0x00,0x80,0xC0,0x70,0x18,0x0C,0x80,0xF0,0x3A,0x03,0x00,0xC0,0xF8,0x30,0x18,0x08,0x08,0x08,0xF8,0x70,0x00,0xC0,0xF0,0x90,0xD8,0xD8,0x78,0x30,0x00,0x00,0x00,0xF8,0x78,0x18,0x18,0x08,0x08,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x06,0x07,0x05,0x04,0x04,0x04,0x84,0x84,0x86,0x82,0x80,0x80,0xC0,0xC0,0xC0,0xC0,0xC0,0x43,0x46,0x46,0x43,0x61,0x60,0x60,0x60,0x60,0x63,0x27,0x24,0xE6,0x7E,0x2F,0x24,0x24,0x24,0x36,0x36,0x33,0x31,0x30,0x30,0x33,0x37,0x34,0x34,0x34,0x36,0x36,0x33,0x31,0x37,0x13,0x10,0x10,0x10,0x10,0x10,0x30,0x30,0x30,0xB0,0xB0,0xE0,0x00,0x00,0x00,0x03,0x03,0x03,0x01,0x01,0x01,0x01,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 const uint8_t PROGMEM lizBmp[] = { 0x00,0xC0,0x3F,0x00,0x00,0x00,0x00,0x80,0x30,0x30,0x00,0x80,0x80,0x80,0x00,0x04,0x0B,0x88,0x44,0x24,0x24,0x02,0x01,0x00,0x00,0x01,0x04,0x86,0x49,0x30,0x00,0x03,0x04,0x08,0x08,0x08,0x08,0x08,0x04,0x04,0x02,0x01,0x00,0x00,0x00 };
 
-void drawName(int16_t y) {
-  drawImg(16, y, glV, 10, 13);
-  drawImg(27, y, glI, 2, 13);
-  drawImg(30, y, glP, 10, 13);
-  drawImg(41, y, glE, 10, 13);
-  drawImg(52, y, glR, 10, 13);
-  drawImg(68, y, glN, 10, 13);
-  drawImg(79, y, glO, 10, 13);
-  drawImg(90, y, glV, 10, 13);
-  drawImg(101, y, glA, 10, 13);
+void drawName(int16_t y, int16_t open) {
+  drawImg(16 - open, y, glV, 10, 13);
+  drawImg(27 - open, y, glI, 2, 13);
+  drawImg(30 - open, y, glP, 10, 13);
+  drawImg(41 - open, y, glE, 10, 13);
+  drawImg(52 - open, y, glR, 10, 13);
+  drawImg(68 + open, y, glN, 10, 13);
+  drawImg(79 + open, y, glO, 10, 13);
+  drawImg(90 + open, y, glV, 10, 13);
+  drawImg(101 + open, y, glA, 10, 13);
+}
+
+// nave grande (al doble de tamano) con llama animada
+void drawBigShip(int16_t x, int16_t y) {
+  for (uint8_t r = 0; r < 9; r++) {
+    uint16_t bits = pgm_read_word(shipImg + r);
+    for (uint8_t col = 0; col < 14; col++)
+      if (bits & (1 << (13 - col))) a.fillRect(x + col * 2, y + r * 2, 2, 2);
+  }
+  uint8_t f = (a.frameCount % 4) * 2;
+  a.drawFastHLine(x - 4 - f, y + 3, 3 + f);
+  a.drawFastHLine(x - 4 - f, y + 14, 3 + f);
+  a.drawFastHLine(x - 9 + f / 2, y + 8, 8);
+  a.drawFastHLine(x - 9 + f / 2, y + 9, 8);
+}
+
+uint8_t launchT, launchFrom;
+
+void startLaunch(uint8_t from) {
+  launchFrom = from; launchT = 0; st = LAUNCH;
+  static const uint16_t PROGMEM rise[] = { 220,90, 294,90, 392,90, 523,90, 698,90, 0,60, 110,60, 220,60, 440,60, 880,60, 1760,250, TONES_END };
+  snd.tones(rise);
+}
+
+// 1) los titulos se abren  2) la nave toma impulso  3) sale a toda velocidad
+void launchScreen() {
+  uint8_t t = ++launchT;
+  uint8_t speed = t < 24 ? 1 : t < 40 ? 3 : 9;
+  for (uint8_t i = 0; i < 14; i++) {
+    stars[i].x = (stars[i].x + 128 - speed) % 128;
+    a.drawFastHLine(stars[i].x, stars[i].y, speed * 2 - 1);
+  }
+  if (t < 30) {
+    int16_t open = t * t / 6;
+    drawName(-(t / 4), open);
+    a.drawBitmap(58 + open, 14, zviperBmp, 66, 18, WHITE);
+    a.drawBitmap(112 + open, 29 + t, lizBmp, 15, 20, WHITE);
+  }
+  int16_t x = 14, y = 20;
+  if (t < 24) y = 20 + (int16_t)((22 - 20) * t) / 24;
+  else if (t < 40) {                      // impulso: retrocede y vibra
+    x = 14 - (t - 24) / 2 + random(-1, 2); y = 22 + random(-1, 2);
+    a.drawCircle(x - 6, y + 9, (t * 2) % 12);
+  } else {                                // despegue
+    uint8_t k = t - 40;
+    x = 6 + k * k / 2; y = 22;
+    for (uint8_t i = 0; i < 7; i++) {
+      int16_t len = 20 + k * 5;
+      a.drawFastHLine(x - len - random(12), y + i * 3, len);
+    }
+    if (k < 10) a.drawCircle(20, 31, k * 9);
+    if (k == 12 || k == 14) a.fillRect(0, 0, 128, 64);   // destello
+  }
+  if (x < 140 && t != 52 && t != 54) drawBigShip(x, y);
+  if (t >= 62) newGame(launchFrom);
 }
 
 void title() {
   drawStars(true);
-  drawName(0);
+  drawName(0, 0);
+  drawBigShip(14, 20 + tri(a.frameCount / 5, 3) - 1);
   a.drawBitmap(58, 14, zviperBmp, 66, 18, WHITE);
   a.setCursor(97, 36); a.print(F("by"));
   a.drawBitmap(112, 29, lizBmp, 15, 20, WHITE);
@@ -745,8 +801,8 @@ void title() {
     else { a.audio.on(); snd.tone(880, 80); }
     a.audio.saveOnOff();
   }
-  if (a.justPressed(A_BUTTON)) newGame(1);
-  else if (a.justPressed(B_BUTTON) && savedLevel > 1) newGame(savedLevel);
+  if (a.justPressed(A_BUTTON)) startLaunch(1);
+  else if (a.justPressed(B_BUTTON) && savedLevel > 1) startLaunch(savedLevel);
 }
 
 void endScreen(const __FlashStringHelper *msg) {
@@ -807,7 +863,7 @@ void loop() {
     a.sendLCDCommand(0xAF);                           // pantalla encendida
   }
   static bool memError;
-  if (st > CLEAR) { memError = true; st = TITLE; }    // estado imposible: memoria danada
+  if (st > LAUNCH) { memError = true; st = TITLE; }    // estado imposible: memoria danada
   a.clear();
   if (memError) { a.setCursor(0, 49); a.print(F("ERR")); }
   switch (st) {
@@ -845,6 +901,7 @@ void loop() {
       if (a.justPressed(A_BUTTON)) st = PLAY;
       break;
     case CLEAR: stageClear(); break;
+    case LAUNCH: launchScreen(); break;
     case OVER: endScreen(F("FIN")); break;
     case WIN:  endScreen(F("VICTORIA")); break;
   }
